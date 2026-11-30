@@ -23,11 +23,11 @@ export default function SeniorPage() {
   const now = useNow();
   if (senior.token === undefined || !now) return <Loading />;
   if (senior.paired && !senior.status) return senior.error ? (
-    <main className="flex flex-1 flex-col gap-5 p-6">
+    <main className="bapmunna-senior-home flex flex-1 flex-col gap-5 p-6">
       <Logo />
-      <p role="alert" className="text-2xl font-bold text-cocoa">{senior.error}</p>
-      <Button className="min-h-16 text-2xl" onClick={() => void senior.refresh()}>다시 시도</Button>
-      <Button variant="outline" className="min-h-16 text-2xl" onClick={senior.disconnect}>다시 연결하기</Button>
+      <p role="alert" className="text-[25px] leading-relaxed font-bold text-cocoa break-keep">{senior.error}</p>
+      <Button className="bapmunna-senior-cta min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={() => void senior.refresh()}>다시 시도</Button>
+      <Button variant="outline" className="bapmunna-senior-cta min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={senior.disconnect}>다시 연결하기</Button>
     </main>
   ) : <Loading />;
   return <SeniorHome key={senior.token} status={senior.status} now={now} act={senior.act} isDemo={senior.isDemo} endDemo={senior.disconnect} startDemo={senior.startDemo} pairing={<Pairing pair={senior.pair} startDemo={senior.startDemo} canPair={senior.canPair} />} />;
@@ -60,7 +60,7 @@ function Pairing({ pair, startDemo, canPair }: { pair: (code: string) => Promise
   };
   return (
     <div>
-      <h2 className="text-[28px] leading-snug font-bold text-cocoa">
+      <h2 className="text-[30px] leading-snug font-extrabold text-cocoa break-keep">
         {canPair ? <>가족에게 받은 숫자<br />6자리를 입력해 주세요</> : "가족에게 소식 전하기"}
       </h2>
       {canPair ? <>
@@ -74,17 +74,17 @@ function Pairing({ pair, startDemo, canPair }: { pair: (code: string) => Promise
           setError("");
         }}
         aria-label="연결 숫자 6자리"
-        className="mt-8 h-20 rounded-3xl border-2 border-line bg-paper text-center text-[40px] font-bold tracking-[0.4em] text-cocoa outline-none focus:border-butter-deep"
+        className="mt-8 h-20 w-full max-w-full rounded-3xl border-2 border-line bg-paper px-3 text-center text-[40px] font-bold tracking-[0.3em] text-cocoa outline-none focus:border-butter-deep"
         />
-        {error ? <p role="alert" className="mt-3 text-2xl font-bold text-blush-deep">{error}</p> : null}
-        <p className="mt-4 text-2xl text-muted">연결 숫자는 보호자 휴대폰의 밥뭇나 설정에 있어요.</p>
-        <Button onClick={submit} disabled={busy || code.length !== 6} className="mt-6 min-h-16 text-2xl">
+        {error ? <p role="alert" className="mt-3 text-[24px] leading-snug font-bold text-blush-deep break-keep">{error}</p> : null}
+        <p className="mt-4 text-[24px] leading-relaxed text-muted break-keep">연결 숫자는 보호자 휴대폰의 밥뭇나 설정에 있어요.</p>
+        <Button onClick={submit} disabled={busy || code.length !== 6} className="bapmunna-senior-cta mt-6 min-h-16 py-3 text-[25px] leading-snug break-keep">
           {busy ? "연결하는 중…" : "가족과 연결하기"}
         </Button>
-      </> : <p className="mt-4 text-xl leading-relaxed text-muted">이 휴대폰의 가족 연결을 준비하고 있어요. 급한 일은 가족에게 직접 전화해 주세요.</p>}
+      </> : <p className="mt-4 text-[24px] leading-relaxed text-muted break-keep">이 휴대폰의 가족 연결을 준비하고 있어요. 급한 일은 가족에게 직접 전화해 주세요.</p>}
       <div className="mt-6">
-        <Button variant={canPair ? "outline" : "dark"} onClick={startDemo} disabled={busy} className="min-h-16 text-2xl">어르신 홈 체험하기</Button>
-        <p className="mt-2 text-xl leading-relaxed text-muted">체험 중에는 가족에게 소식을 보내지 않아요.</p>
+        <Button variant={canPair ? "outline" : "dark"} onClick={startDemo} disabled={busy} className="bapmunna-senior-cta min-h-16 py-3 text-[25px] leading-snug break-keep">어르신 홈 체험하기</Button>
+        <p className="mt-2.5 text-[22px] leading-relaxed text-muted break-keep">체험 중에는 가족에게 소식을 보내지 않아요.</p>
       </div>
     </div>
   );
@@ -128,10 +128,10 @@ function SeniorHome({ status, now, act, isDemo, endDemo, startDemo, pairing }: {
 
   return (
     <main className="bapmunna-senior-home flex flex-1 flex-col px-5 pt-4 pb-6">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-2">
         <Logo />
-        <Link href="/" className="flex min-h-12 items-center gap-1.5 rounded-lg px-1 text-lg font-semibold text-muted">
-          <IconHome aria-hidden className="h-5 w-5" />처음 화면
+        <Link href="/" className="flex min-h-12 items-center gap-1.5 rounded-lg px-1 text-[20px] leading-snug font-bold text-muted break-keep">
+          <IconHome aria-hidden className="h-6 w-6 shrink-0" />처음 화면
         </Link>
       </header>
       <div className="bapmunna-senior-greeting">
@@ -143,8 +143,8 @@ function SeniorHome({ status, now, act, isDemo, endDemo, startDemo, pairing }: {
           <BigButton label={away ? "귀가 알리기" : "놀러가요"} tone="away" icon={<IconSuitcase />} onClick={() => setSheet(status ? "away" : "pair")} />
           <BigButton label="도와줘요" tone="help" icon={<IconHeart />} onClick={() => setSheet(status ? "help" : "pair")} />
         </div>
-        {away && <p className="mt-2 text-xl text-sky-deep">{fmtDate(away.endDate)}까지 {isDemo ? "예시 외출 기간이에요." : "외출 중이에요."}</p>}
-        {isDemo && <p className="mt-2 text-base text-muted">예시 체험 중 · 가족에게 보내지 않아요.</p>}
+        {away && <p className="mt-2.5 text-[21px] leading-snug font-semibold text-sky-deep break-keep">{fmtDate(away.endDate)}까지 {isDemo ? "예시 외출 기간이에요." : "외출 중이에요."}</p>}
+        {isDemo && <p className="mt-2.5 text-[17px] leading-snug font-medium text-muted break-keep">예시 체험 중 · 가족에게 보내지 않아요.</p>}
       </section>
       <WalkingGreeting today={today} demo={isDemo} />
       <div className="mt-auto flex justify-end pt-5">
@@ -154,16 +154,16 @@ function SeniorHome({ status, now, act, isDemo, endDemo, startDemo, pairing }: {
       </div>
       <Sheet open={sheet === "steps"} onClose={close} label="오늘의 걸음">
         <PhoneStepsCard demo={isDemo} localOnly={!status} />
-        {isDemo && <Link href="/walking/demo/" className="mt-3 flex min-h-14 items-center justify-center font-bold underline">예시 걸음 보기</Link>}
-        <Button variant="outline" onClick={close} className="mt-4 min-h-14">닫기</Button>
+        {isDemo && <Link href="/walking/demo/" className="mt-3 flex min-h-14 items-center justify-center text-[22px] leading-snug font-bold text-cocoa underline underline-offset-4 break-keep">예시 걸음 보기</Link>}
+        <Button variant="outline" onClick={close} className="mt-4 min-h-16 py-3 text-[25px] leading-snug break-keep">닫기</Button>
       </Sheet>
-      <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
-        <Link href="/privacy" className="flex min-h-12 items-center text-lg text-muted underline underline-offset-4">개인정보 이용·제공 안내</Link>
-        {isDemo ? <button type="button" className="min-h-12 text-lg font-semibold text-cocoa underline underline-offset-4" onClick={endDemo}>체험 끝내기</button>
-          : <button type="button" className="min-h-12 text-lg font-semibold text-cocoa underline underline-offset-4" onClick={startDemo}>어르신 홈 체험하기</button>}
+      <footer className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line pt-3">
+        <Link href="/privacy" className="flex min-h-12 items-center text-[20px] leading-snug text-muted underline underline-offset-4 break-keep">개인정보 이용·제공 안내</Link>
+        {isDemo ? <button type="button" className="min-h-12 text-[20px] leading-snug font-semibold text-cocoa underline underline-offset-4 break-keep" onClick={endDemo}>체험 끝내기</button>
+          : <button type="button" className="min-h-12 text-[20px] leading-snug font-semibold text-cocoa underline underline-offset-4 break-keep" onClick={startDemo}>어르신 홈 체험하기</button>}
       </footer>
 
-      <Sheet open={sheet === "pair"} onClose={close} label="가족 연결 안내">{pairing}<Button variant="ghost" onClick={close} className="mt-3 min-h-14">닫기</Button></Sheet>
+      <Sheet open={sheet === "pair"} onClose={close} label="가족 연결 안내">{pairing}<Button variant="ghost" onClick={close} className="mt-3 min-h-16 py-3 text-[25px] leading-snug break-keep">닫기</Button></Sheet>
       <Sheet open={sheet === "eat_out"} onClose={close} label="외식했어요">
         {done ? (
           <Done text={done} onClose={close} />
@@ -190,14 +190,14 @@ function SeniorHome({ status, now, act, isDemo, endDemo, startDemo, pairing }: {
         ) : (
           <>
             {isDemo ? <DemoNotice /> : null}
-            <h2 className="text-[28px] font-extrabold text-cocoa">가족에게 도움을 요청할까요?</h2>
-            <p className="mt-2 text-2xl text-muted">급하면 가족에게 직접 전화해 주세요.</p>
+            <h2 className="text-[30px] leading-snug font-extrabold text-cocoa break-keep">가족에게 도움을 요청할까요?</h2>
+            <p className="mt-2 text-[24px] leading-relaxed text-muted break-keep">급하면 가족에게 직접 전화해 주세요.</p>
             <ErrorLine text={error} />
             <div className="mt-7 flex flex-col gap-3">
-              <Button variant="danger" className="min-h-16 text-2xl" disabled={busy} onClick={() => run("help")}>
+              <Button variant="danger" className="min-h-16 py-3 text-[25px] leading-snug break-keep" disabled={busy} onClick={() => run("help")}>
                 도움 요청하기
               </Button>
-              <Button variant="outline" className="min-h-16 text-2xl" onClick={close}>
+              <Button variant="outline" className="min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={close}>
                 취소
               </Button>
             </div>
@@ -209,11 +209,11 @@ function SeniorHome({ status, now, act, isDemo, endDemo, startDemo, pairing }: {
 }
 
 function ErrorLine({ text }: { text: string }) {
-  return text ? <p role="alert" className="mt-3 text-2xl font-bold text-blush-deep">{text}</p> : null;
+  return text ? <p role="alert" className="mt-3 text-[24px] leading-snug font-bold text-blush-deep break-keep">{text}</p> : null;
 }
 
 function DemoNotice() {
-  return <p className="mb-3 text-2xl font-bold text-cocoa">체험 중 · 가족에게 보내지 않아요.</p>;
+  return <p className="mb-3 text-[24px] leading-snug font-bold text-cocoa break-keep">체험 중 · 가족에게 보내지 않아요.</p>;
 }
 
 function BigButton({ label, icon, onClick, tone }: { label: string; icon: ReactNode; onClick: () => void; tone: "meal" | "away" | "help" }) {
@@ -231,8 +231,8 @@ function Done({ text, onClose }: { text: string; onClose: () => void }) {
       <span className="grid h-16 w-16 place-items-center rounded-full bg-sage text-sage-deep">
         <IconCheck className="h-9 w-9" />
       </span>
-      <p role="status" className="mt-4 text-[26px] leading-snug font-extrabold whitespace-pre-line text-cocoa">{text}</p>
-      <Button className="mt-7 min-h-16 text-2xl" onClick={onClose}>
+      <p role="status" className="mt-4 text-[28px] leading-snug font-extrabold whitespace-pre-line text-cocoa break-keep">{text}</p>
+      <Button className="mt-7 min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={onClose}>
         확인
       </Button>
     </div>
@@ -267,14 +267,14 @@ function AwaySheet({
     return (
       <>
         {isDemo ? <DemoNotice /> : null}
-        <h2 className="text-[28px] font-extrabold text-cocoa">일찍 돌아오셨나요?</h2>
-        <p className="mt-2 text-2xl text-muted">{fmtDate(current.endDate)}까지 {isDemo ? "예시 외출 기간이에요." : "외출 기간으로 저장했어요."}</p>
+        <h2 className="text-[30px] leading-snug font-extrabold text-cocoa break-keep">일찍 돌아오셨나요?</h2>
+        <p className="mt-2 text-[24px] leading-relaxed text-muted break-keep">{fmtDate(current.endDate)}까지 {isDemo ? "예시 외출 기간이에요." : "외출 기간으로 저장했어요."}</p>
         <ErrorLine text={error} />
         <div className="mt-7 flex flex-col gap-3">
-          <Button className="min-h-16 text-2xl" disabled={busy} onClick={() => run("back")}>
+          <Button className="min-h-16 py-3 text-[25px] leading-snug break-keep" disabled={busy} onClick={() => run("back")}>
             집에 왔어요
           </Button>
-          <Button variant="outline" className="min-h-16 text-2xl" onClick={onClose}>
+          <Button variant="outline" className="min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={onClose}>
             아직이요
           </Button>
         </div>
@@ -285,32 +285,32 @@ function AwaySheet({
   return (
     <>
       {isDemo ? <DemoNotice /> : null}
-      <h2 className="text-[28px] font-extrabold text-cocoa">며칠 다녀오세요?</h2>
-      <p className="mt-2 text-2xl text-muted">외출 기간에는 끼니 알림을 쉬어요.</p>
+      <h2 className="text-[30px] leading-snug font-extrabold text-cocoa break-keep">며칠 다녀오세요?</h2>
+      <p className="mt-2 text-[24px] leading-relaxed text-muted break-keep">외출 기간에는 끼니 알림을 쉬어요.</p>
       <div className="mt-6 grid grid-cols-2 gap-2.5">
         {[1, 2, 3, 7].map((d) => (
           <button
             key={d}
             onClick={() => setDays(d)}
             aria-pressed={days === d}
-            className={`h-16 rounded-2xl text-2xl font-bold ${days === d ? "bg-butter text-cocoa" : "bg-butter-soft/60 text-cocoa/70"}`}
+            className={`min-h-16 rounded-2xl px-2 py-2 text-[25px] leading-snug font-bold break-keep ${days === d ? "bg-butter text-cocoa" : "bg-butter-soft/60 text-cocoa/70"}`}
           >
             {d === 1 ? (fromTomorrow ? "하루" : "오늘만") : d === 7 ? "일주일" : `${d}일`}
           </button>
         ))}
       </div>
-      <p className="mt-4 text-center text-2xl font-bold text-cocoa">
+      <p className="mt-4 text-center text-[25px] leading-snug font-bold text-cocoa break-keep">
         {days === 1 ? fmtDate(start) : `${fmtDate(start)} ~ ${fmtDate(end)}`}
       </p>
       {/* 기본은 오늘부터. 내일 떠나실 때만 바꾼다. */}
-      <button type="button" aria-pressed={fromTomorrow} onClick={() => setFromTomorrow(!fromTomorrow)} className="mt-3 min-h-14 w-full rounded-2xl border-2 border-line text-2xl font-bold text-cocoa/80">
+      <button type="button" aria-pressed={fromTomorrow} onClick={() => setFromTomorrow(!fromTomorrow)} className="mt-3 min-h-16 w-full rounded-2xl border-2 border-line px-4 py-2 text-[24px] leading-snug font-bold text-cocoa/80 break-keep">
         {fromTomorrow ? "오늘부터로 바꾸기" : "내일 떠나요"}
       </button>
       <ErrorLine text={error} />
-      <Button className="mt-5 min-h-16 text-2xl" disabled={busy} onClick={() => run("away", days, fromTomorrow ? { startDate: start } : undefined)}>
+      <Button className="mt-5 min-h-16 py-3 text-[25px] leading-snug break-keep" disabled={busy} onClick={() => run("away", days, fromTomorrow ? { startDate: start } : undefined)}>
         외출 기간 남기기
       </Button>
-      <Button variant="ghost" className="mt-1 min-h-16 text-2xl" disabled={busy} onClick={onClose}>취소</Button>
+      <Button variant="ghost" className="mt-1 min-h-16 py-3 text-[25px] leading-snug break-keep" disabled={busy} onClick={onClose}>취소</Button>
     </>
   );
 }
@@ -333,16 +333,16 @@ function EatOutChoices({ now, windows, yesterdayWindows = windows, busy, onClose
   if (!picking) {
     return (
       <div className="flex flex-col gap-3">
-        <h2 className="mb-3 text-[28px] font-extrabold text-cocoa">언제 밖에서 드셨어요?</h2>
-        <Button className="min-h-16 text-2xl" disabled={busy} onClick={() => run("eat_out")}>
+        <h2 className="mb-3 text-[30px] leading-snug font-extrabold text-cocoa break-keep">언제 밖에서 드셨어요?</h2>
+        <Button className="min-h-16 py-3 text-[25px] leading-snug break-keep" disabled={busy} onClick={() => run("eat_out")}>
           방금 먹었어요
         </Button>
         {windows.length || yesterdayWindows.length ? (
-          <Button variant="outline" className="min-h-16 text-2xl" disabled={busy} onClick={() => setPicking(true)}>
+          <Button variant="outline" className="min-h-16 py-3 text-[25px] leading-snug break-keep" disabled={busy} onClick={() => setPicking(true)}>
             다른 끼니 고르기
           </Button>
         ) : null}
-        <Button variant="ghost" className="min-h-16 text-2xl" onClick={onClose}>
+        <Button variant="ghost" className="min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={onClose}>
           취소
         </Button>
       </div>
@@ -350,13 +350,13 @@ function EatOutChoices({ now, windows, yesterdayWindows = windows, busy, onClose
   }
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <h2 className="text-[28px] font-extrabold text-cocoa">외식한 끼니를 골라 주세요</h2>
+      <h2 className="text-[30px] leading-snug font-extrabold text-cocoa break-keep">외식한 끼니를 골라 주세요</h2>
       {days.map(({ date, label, schedule }) => {
         const choices = schedule.filter(w => mealRecordTime(date, w, now) !== null);
         if (!choices.length) return null;
         return (
           <div key={date}>
-            <p className="mb-2 text-2xl text-muted">{label}</p>
+            <p className="mb-2 text-[24px] leading-snug font-semibold text-muted break-keep">{label}</p>
             <div className="grid grid-cols-2 gap-2.5">
               {choices.map((w) => (
                 <button
@@ -364,7 +364,7 @@ function EatOutChoices({ now, windows, yesterdayWindows = windows, busy, onClose
                   type="button"
                   disabled={busy}
                   onClick={() => run("eat_out", undefined, { meal: { date, slot: w.slot } })}
-                  className="min-h-16 rounded-2xl bg-butter-soft text-2xl font-bold text-cocoa disabled:opacity-50"
+                  className="min-h-16 rounded-2xl bg-butter-soft px-3 py-2 text-[24px] leading-snug font-bold text-cocoa break-keep disabled:opacity-50"
                 >
                   {label} {mealSlotLabel(w.slot, schedule)}
                 </button>
@@ -373,7 +373,7 @@ function EatOutChoices({ now, windows, yesterdayWindows = windows, busy, onClose
           </div>
         );
       })}
-      <Button variant="ghost" className="min-h-16 text-2xl" onClick={() => setPicking(false)}>
+      <Button variant="ghost" className="min-h-16 py-3 text-[25px] leading-snug break-keep" onClick={() => setPicking(false)}>
         이전
       </Button>
     </div>

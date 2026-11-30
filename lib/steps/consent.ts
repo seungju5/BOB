@@ -50,7 +50,8 @@ export function createStepsConsentBoundary(provider: PhoneStepsPlugin, available
     },
     openSettings: () => provider.openSettings(),
     openWebApp: () => provider.openWebApp(),
-    addListener: (event, listener) => provider.addListener(event, listener),
+    addListener: ((event: "appResumed" | "stepsUpdated", listener: (...args: never[]) => void) =>
+      provider.addListener(event as never, listener as never)) as PhoneStepsPlugin["addListener"],
   };
   return { driver, reset };
 }

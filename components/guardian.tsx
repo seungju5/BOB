@@ -36,20 +36,49 @@ export const ALERT_TONE: Record<AlertType, string> = {
 
 export const ALERT_PRIORITY: AlertType[] = ["help_request", "emergency", "fasting", "missed_meals", "device_offline", "eat_out", "away", "weekly_report"];
 
-/** 알림 카드 아래 바로가기: 외식·도움 요청은 전화, 주간 리포트는 리포트 화면 */
+const CONTACT_ALERT_TYPES = new Set<AlertType>(["missed_meals", "fasting", "emergency", "help_request", "eat_out"]);
+
+/**
+ * [EN] Returns whether an alert banner already renders a direct call button for the registered phone.
+ * [KR] 현재 알림 배너가 등록된 전화번호로의 바로 전화하기 버튼을 포함하는지 여부를 반환합니다.
+ */
 export function hasAlertCall(type: AlertType | undefined, phone: string) {
-  return Boolean(phone) && (type === "eat_out" || type === "help_request");
+  return Boolean(type && CONTACT_ALERT_TYPES.has(type) && phone.replace(/(?!^\+)\D/g, ""));
 }
 
+/**
+ * [EN] Renders one-tap Call (`tel:`) and SMS (`sms:`) check-in buttons on missed-meal, fasting,
+ *      emergency, help-request, and eat-out alert cards (or a `/settings#life` shortcut if no phone is registered).
+ * [KR] 연속 결식·공복·위험·도움 요청·외식 알림 카드 아래에 원터치 안부 전화·문자 버튼(또는 연락처 등록 링크)을 표시합니다.
+ */
 export function AlertShortcut({ type, relation, phone, reportEnd }: { type: AlertType; relation: string; phone: string; reportEnd?: string }) {
   const pill = "flex min-h-12 items-center gap-1.5 rounded-full border border-cocoa/20 bg-paper px-4 text-[16px] font-bold text-cocoa";
-  if (hasAlertCall(type, phone))
+  const needsContact = CONTACT_ALERT_TYPES.has(type);
+  const digits = phone.replace(/(?!^\+)\D/g, "");
+  if (needsContact && digits) {
+    const smsText = encodeURIComponent(`${relation}, 식사는 하셨어요? 밥뭇나 소식이 뜸해서 안부 여쭤봐요.`);
     return (
-      <a href={`tel:${phone.replace(/(?!^\+)\D/g, "")}`} className={pill}>
-        <IconPhone className="h-4 w-4" />
-        {relation}께 전화하기
-      </a>
+      <>
+        <a href={`tel:${digits}`} className={pill}>
+          <IconPhone className="h-4 w-4" />
+          {relation}께 전화하기
+        </a>
+        {type !== "eat_out" ? (
+          <a href={`sms:${digits}?&body=${smsText}`} className={pill}>
+            안부 문자
+          </a>
+        ) : null}
+      </>
     );
+  }
+  if (needsContact && type !== "eat_out") {
+    return (
+      <Link href="/settings#life" className={pill}>
+        <IconPhone className="h-4 w-4" />
+        연락처 등록하기
+      </Link>
+    );
+  }
   if (type === "weekly_report")
     return (
       <Link href={reportEnd ? "/report/?end=" + reportEnd : "/report"} className={pill}>

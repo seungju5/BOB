@@ -7,6 +7,7 @@ import { IconArrowRight, IconBell, IconClock, IconPhone, IconSuitcase } from "@/
 import { Logo } from "@/components/Mascot";
 import { HomeLoadingCompanion } from "@/components/companions/CookerCompanion";
 import { HomeMealWeek } from "@/components/HomeMealWeek";
+import { SmartThingsPatHomeBanner } from "@/components/SmartThingsPatHomeBanner";
 import { buttonClass, Skeleton } from "@/components/ui";
 import { countMissedMeals } from "@/lib/judge/evaluateAlerts";
 import { kstDate } from "@/lib/judge/time";
@@ -98,6 +99,8 @@ export default function HomePage() {
           <span className="inline-flex items-center gap-2"><IconClock aria-hidden className="h-5 w-5" />식사 기록 보기</span><IconArrowRight aria-hidden className="h-5 w-5" />
         </Link>
       </section>
+
+      <SmartThingsPatHomeBanner />
 
       <ImpactConnectionLinks compact />
     </main>

@@ -10,11 +10,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SmartThingsAccountCard } from '@/components/SmartThingsAccountCard';
 import { SmartThingsPanel } from '@/components/SmartThingsPanel';
+import { SmartThingsPatLocalCard } from '@/components/SmartThingsPatLocalCard';
 import { HouseholdSignalCheck } from '@/components/HouseholdSignalCheck';
 import { Logo } from '@/components/Mascot';
 import { useApp } from '@/lib/data/useApp';
 import { guardianStartPath } from '@/lib/data/view';
 import { readSmartThingsConfig, SMARTTHINGS_CONSENT_VERSION } from '@/lib/firebase/smartthings';
+import { isLocalLoopbackHost } from '@/lib/smartthings/pat-types';
 
 function BeforeHouseholdConsent() {
   const [availability, setAvailability] = useState<'checking'|'ready'|'preparing'|'error'>('checking');
@@ -44,6 +46,7 @@ export default function ConnectPage() {
   const { view, needsLogin, provider, error, accountKey } = useApp();
   const router = useRouter();
   useEffect(() => {
+    if (isLocalLoopbackHost()) return;
     if (needsLogin || view?.mode === 'demo' && new URLSearchParams(location.search).get('account') === 'mine')
       router.replace('/login/?next=connect');
   }, [needsLogin, view?.mode, router]);
@@ -60,6 +63,7 @@ export default function ConnectPage() {
           <SmartThingsAccountCard />
           <Link href="/login/?next=connect" className="flex min-h-12 items-center justify-center rounded-full bg-cocoa px-4 py-3 text-[16px] font-bold text-white">내 계정으로 플러그 연결하기</Link>
         </>}
+    <SmartThingsPatLocalCard />
     <details id="hejhome" className="rounded-2xl border border-line bg-paper px-4 text-cocoa">
       <summary className="cursor-pointer py-4 text-[17px] font-bold">헤이홈 미니 플러그를 쓰시나요?</summary>
       <ol className="ml-5 list-decimal space-y-2 text-[16px] leading-relaxed">

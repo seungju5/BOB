@@ -2,41 +2,56 @@
   container-type: inline-size;
   color: var(--color-cocoa);
   background: var(--color-paper);
+  word-break: keep-all;
   overflow-wrap: anywhere;
+  overflow-x: clip;
 }
-.bapmunna-senior-home dialog button { font-size: 1.5rem; }
-.bapmunna-senior-greeting { margin: 1.65rem 0 1.15rem; }
+.bapmunna-senior-home dialog button,
+.bapmunna-senior-home .bapmunna-senior-cta {
+  font-size: 1.5625rem;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+.bapmunna-senior-greeting { margin: 1.5rem 0 1.25rem; }
 .bapmunna-senior-greeting h1 {
-  font-size: clamp(1.85rem, 8cqi, 2.4rem);
-  line-height: 1.22;
-  letter-spacing: -.05em;
-  font-weight: 700;
+  font-size: clamp(2.0625rem, 9.6cqi, 2.25rem);
+  line-height: 1.25;
+  letter-spacing: -.04em;
+  font-weight: 800;
+  word-break: keep-all;
 }
 .bapmunna-senior-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .bapmunna-senior-action {
-  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: .35rem;
-  min-height: 5.75rem; padding: .65rem .25rem; border-radius: 1.25rem;
+  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: .45rem;
+  min-height: 6.5rem; padding: .75rem .25rem; border-radius: 1.25rem;
   background: #fff0bc; color: var(--color-cocoa); cursor: pointer; text-align: center;
 }
 .bapmunna-senior-action[data-tone="away"] { background: #f4eddc; }
 .bapmunna-senior-action[data-tone="help"] { background: #f5e4df; }
-.bapmunna-senior-action strong { font-size: clamp(1.125rem, 5.6cqi, 1.4rem); line-height: 1.35; letter-spacing: -.045em; font-weight: 650; }
+.bapmunna-senior-action strong {
+  font-size: clamp(1.1875rem, 6cqi, 1.4375rem);
+  line-height: 1.28;
+  letter-spacing: -.045em;
+  font-weight: 750;
+  word-break: keep-all;
+}
 .bapmunna-senior-action-icon { display: grid; place-items: center; flex: none; color: var(--color-cocoa); }
 .bapmunna-senior-action-icon svg { width: 1.65rem; height: 1.65rem; }
+.bapmunna-senior-action .bapmunna-senior-action-icon svg { width: 1.85rem; height: 1.85rem; }
 .bapmunna-senior-action:focus-visible, .walking-greeting-rabbit:focus-visible { outline: 3px solid var(--color-cocoa); }
 .bapmunna-senior-action:active { box-shadow: inset 0 0 0 2px var(--color-muted); }
 
 .walking-greeting {
   display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
-  align-items: center; gap: .65rem; margin-top: 1.4rem; padding: 1rem .9rem .9rem;
+  align-items: center; gap: .65rem; margin-top: 1.4rem; padding: 1.05rem .9rem .95rem;
   border-radius: 1.65rem;
   background: radial-gradient(ellipse at 78% 67%, #f9e5b6 0, transparent 47%), #fbf4e3;
 }
 .walking-greeting-bubble {
   position: relative; isolation: isolate; justify-self: center; text-align: center;
-  padding: .85rem .8rem; border-radius: 1.15rem;
+  padding: .9rem .8rem; border-radius: 1.15rem;
   color: var(--color-cocoa); background: var(--color-paper);
-  font: 400 clamp(1.65rem, 7cqi, 2rem)/1.18 var(--font-hand);
+  font: 400 clamp(1.8rem, 7.6cqi, 2.2rem)/1.22 var(--font-hand);
   word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty;
 }
 .walking-greeting-bubble::after {
@@ -45,7 +60,7 @@
 }
 .walking-greeting-rabbit {
   display: grid; justify-items: center; align-self: center; border-radius: 1rem; padding-bottom: .2rem;
-  font-size: 1rem; font-weight: 650;
+  font-size: 1.25rem; line-height: 1.3; font-weight: 750; word-break: keep-all;
 }
 .walking-greeting-rabbit img { width: min(100%, 9.75rem); height: auto; }
 .walking-greeting-rabbit > span { display: inline-flex; align-items: center; gap: .3rem; }
@@ -54,9 +69,15 @@
 .walking-greeting[data-placement="below"] .walking-greeting-bubble { max-width: 21rem; }
 .walking-greeting[data-placement="below"] .walking-greeting-bubble::after { right: 49%; top: -.32rem; }
 
+.bapmunna-senior-home .rabbit-burrow-label {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  padding: .2rem .7rem;
+}
+
 @container (max-width: 15.5rem) {
   .bapmunna-senior-actions { grid-template-columns: 1fr; }
-  .bapmunna-senior-action { flex-direction: row; min-height: 3.75rem; gap: .7rem; }
+  .bapmunna-senior-action { flex-direction: row; min-height: 4.25rem; gap: .7rem; }
   .walking-greeting { grid-template-columns: 1fr; }
   .walking-greeting-rabbit { grid-row: 1; }
   .walking-greeting-bubble::after { right: 49%; top: -.32rem; }

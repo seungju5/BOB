@@ -31,3 +31,10 @@
 .daily p { font-size: 1.12rem; font-weight: 650; color: var(--color-cocoa); }
 .daily strong { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
 .daily span { display: block; margin-top: .2rem; color: var(--color-muted); font-size: .94rem; }
+.daily .alwaysOnNote { color: #2b5438; font-weight: 650; }
+.sourceRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.livePill { padding: 4px 12px; border-radius: 999px; background: #fff3ce; color: #2b5438; font-size: 14px; font-weight: 750; }
+.actions { display: grid; gap: 10px; }
+.appNotice { margin: 14px 0 0; padding: 14px 16px; border-radius: 18px; background: #f8f5ec; border: 1px solid var(--color-line); font-size: 15px; line-height: 1.6; color: var(--color-cocoa); }
+.appNotice p { margin: 0 0 6px; }
+.appNotice a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: #345941; }

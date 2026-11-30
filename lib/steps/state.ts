@@ -47,12 +47,12 @@ export function stepsMessage(snapshot: PhoneStepsSnapshot): string {
       if (snapshot.reason === "health-connect-unavailable") return "이 휴대폰에서는 Health Connect를 사용할 수 없어요.";
       if (snapshot.reason === "health-data-unavailable") return "이 기기에서는 Apple 건강 기록을 읽을 수 없어요.";
       if (snapshot.reason === "permission-restricted") return "이 기기 설정에서는 건강 기록 접근이 제한되어 있어요.";
-      return "건강 앱의 하루 걸음수는 설치형 앱에서 연결할 수 있어요.";
+      return "자동 걸음수는 설치형 앱에서 연결할 수 있어요.";
     case "not-connected":
-    case "permission-required": return "휴대폰으로 오늘의 걸음을 확인해 보세요.";
+    case "permission-required": return "한 번만 허용하면 별도 시작 버튼 없이 매일 자동으로 걸음수가 측정돼요.";
     case "permission-denied": return "걸음수 읽기 권한이 꺼져 있어요. 건강 앱 설정에서 바꿀 수 있어요.";
-    case "no-data": return "아직 확인할 걸음 기록이 없어요. 건강 앱의 기록과 공유 권한을 확인해 주세요.";
-    case "ready": return snapshot.partialDay ? "오늘 확인할 수 있는 구간의 걸음이에요." : "건강 앱에 기록된 오늘의 걸음이에요.";
+    case "no-data": return "상시 측정이 켜져 있어요. 걸음이 쌓이면 자동으로 표시돼요.";
+    case "ready": return snapshot.partialDay ? "상시 자동 측정 중 · 오늘 확인할 수 있는 구간의 걸음이에요." : "상시 자동 측정 중 · 별도 시작 버튼 없이 오늘 걸음이 자동 반영돼요.";
     default: return "걸음수를 확인하지 못했어요. 잠시 후 다시 확인해 주세요.";
   }
 }

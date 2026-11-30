@@ -130,7 +130,7 @@ function LoginForm({account,busy,setBusy,continueUid,setContinueUid}:{account:Re
             <p className="mt-2 text-[16px] leading-relaxed text-muted">이미 가입하셨다면 이메일로 로그인한 뒤 내 계정에서 삼성 계정을 연결해 주세요.</p>
           </> : <>
             <h2 className="text-lg font-bold text-cocoa">삼성 계정 로그인 준비 중</h2>
-            <p className="mt-1 text-[16px] leading-relaxed text-muted">지금은 아래에서 밥뭇나 이메일로 로그인해 주세요.</p>
+            <p className="mt-1 text-[15px] leading-relaxed text-muted">삼성 웹 로그인(OIDC) 승인 전이에요. 스마트싱스 밥솥 연결은 로그인 후 &lsquo;기기 연결&rsquo;에서 따로 진행할 수 있어요.</p>
           </>}
         </section>}
         {familySamsung && !emailFormVisible && <Button type="button" variant="outline" disabled={busy} onClick={()=>setShowEmail(true)}>이메일로 계속하기</Button>}
@@ -140,8 +140,13 @@ function LoginForm({account,busy,setBusy,continueUid,setContinueUid}:{account:Re
             <svg aria-hidden="true" className="absolute left-5 h-5 w-5" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3C6.48 3 2 6.53 2 10.88c0 2.82 1.88 5.29 4.7 6.68l-.96 3.53c-.08.31.27.56.54.38l4.18-2.77c.5.06 1.01.1 1.54.1 5.52 0 10-3.53 10-7.92S17.52 3 12 3z"/></svg>카카오로 계속하기
           </button> : null}
           {TEAM_GOOGLE_SIGN_IN_ENABLED ? <Button type="button" variant="outline" disabled={busy} onClick={()=>run(async()=>{const p=await connectFirebase();setMode('live');const signedIn=await p.google(keep);await refreshFirebaseAccount();setContinueUid(signedIn.uid);})}>Google로 계속하기</Button> : null}
-          <p className="my-2 text-center text-[15px] text-muted">또는 이메일로</p>
+          <p className="my-1 text-center text-[15px] text-muted">또는 이메일로 계속하기</p>
         </>:null}
+        {!studioLogin && tab !== 'reset' && <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-butter-soft p-1" role="tablist" aria-label="이메일 로그인 방식">
+          <button type="button" role="tab" aria-selected={tab==='login'} disabled={busy} onClick={()=>{setTab('login');setError('');}} className={`min-h-11 rounded-xl text-[16px] font-bold transition ${tab==='login'?'bg-white text-cocoa shadow-xs':'text-muted'}`}>로그인</button>
+          <button type="button" role="tab" aria-selected={tab==='signup'} disabled={busy} onClick={()=>{setTab('signup');setError('');setPassword('');}} className={`min-h-11 rounded-xl text-[16px] font-bold transition ${tab==='signup'?'bg-white text-cocoa shadow-xs':'text-muted'}`}>처음 회원가입</button>
+        </div>}
+        {!studioLogin && tab !== 'reset' && <p className="text-[15px] leading-relaxed text-muted">{tab==='signup'?'예전 버전에서 쓰던 구글 이메일(@gmail.com)로도 새 밥뭇나 계정을 만들 수 있어요.':'구글 이메일(@gmail.com)도 입력할 수 있어요. 새 밥뭇나가 처음이라면 위 ‘처음 회원가입’을 눌러 주세요.'}</p>}
         {tab==='signup'?<><label htmlFor="signup-name" className="text-[16px]">이름</label><TextInput id="signup-name" required minLength={2} maxLength={30} autoComplete="nickname" value={name} onChange={e=>setName(e.target.value)}/></>:null}
         <label htmlFor="login-email" className="text-[16px]">이메일</label><TextInput id="login-email" type="email" autoComplete="email" inputMode="email" placeholder="name@example.com" required value={email} onChange={e=>setEmail(e.target.value)}/>
         {tab!=='reset'?<><label htmlFor="login-password" className="text-[16px]">비밀번호</label><TextInput id="login-password" type="password" required minLength={tab==='signup'?8:1} autoComplete={tab==='signup'?'new-password':'current-password'} placeholder="비밀번호를 입력해 주세요." value={password} onChange={e=>setPassword(e.target.value)}/><label className="flex min-h-12 items-center gap-3 text-[16px]"><input type="checkbox" className="h-5 w-5" checked={keep} onChange={e=>setKeep(e.target.checked)}/>로그인 상태 유지</label></>:null}

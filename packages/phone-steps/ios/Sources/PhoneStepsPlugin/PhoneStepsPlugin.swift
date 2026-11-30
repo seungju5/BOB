@@ -28,12 +28,17 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private lazy var store = HKHealthStore()
+    private lazy var pedometerFallback = PedometerFallback()
     private let defaults = UserDefaults.standard
     private let enabledKey = "warmingup.healthSteps.enabled"
     private let requestedKey = "warmingup.healthSteps.authorizationRequested"
+    private let pedometerFallbackKey = "warmingup.healthSteps.pedometerFallback"
+    private let explicitlyDisconnectedKey = "warmingup.healthSteps.explicitlyDisconnected"
     private var generation: UInt64 = 0
     private var authorizationPending = false
+    private var usePedometerFallback = false
     private var queries: [UUID: (HKQuery, CAPPluginCall)] = [:]
+    private var healthObserverQuery: HKObserverQuery?
     private var resumeObserver: NSObjectProtocol?
     @MainActor private lazy var walking = WalkingNative(healthEnabled:{ [weak self] in
         guard let self else { return false }; return self.defaults.bool(forKey:self.enabledKey) && self.defaults.bool(forKey:self.requestedKey)
@@ -75,21 +80,30 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
     } }
 
     public override func load() {
+        usePedometerFallback = defaults.bool(forKey: pedometerFallbackKey)
+        autoEnableAlwaysOnIfAuthorized()
+        startAlwaysOnMonitoringIfActive()
         resumeObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            // Lifecycle only: no health data and no automatic permission request.
-            self?.notifyListeners("appResumed", data: [:])
+            guard let self else { return }
+            self.autoEnableAlwaysOnIfAuthorized()
+            self.startAlwaysOnMonitoringIfActive()
+            // Lifecycle only: no automatic permission prompt.
+            self.notifyListeners("appResumed", data: [:])
         }
     }
 
     deinit {
+        stopAlwaysOnMonitoring()
         if let resumeObserver { NotificationCenter.default.removeObserver(resumeObserver) }
     }
 
     @objc public func status(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard self.trusted(call) else { return }
+            self.autoEnableAlwaysOnIfAuthorized()
+            self.startAlwaysOnMonitoringIfActive()
             self.read(call, generation: self.generation)
         }
     }
@@ -103,14 +117,22 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("A health permission request is already open.", "PERMISSION_REQUEST_PENDING")
                 return
             }
-            guard let steps = HKObjectType.quantityType(forIdentifier: .stepCount) else {
-                call.resolve(self.snapshot("unsupported", reason: "health-data-unavailable"))
-                return
-            }
             self.generation &+= 1
             self.cancelQueries()
             let requestGeneration = self.generation
+            self.defaults.removeObject(forKey: self.explicitlyDisconnectedKey)
             self.defaults.set(true, forKey: self.enabledKey)
+            self.usePedometerFallback = false
+            self.defaults.removeObject(forKey: self.pedometerFallbackKey)
+            guard HKHealthStore.isHealthDataAvailable(),
+                  let steps = HKObjectType.quantityType(forIdentifier: .stepCount) else {
+                if PedometerFallback.isAvailable {
+                    self.activatePedometerFallback(call, generation: requestGeneration)
+                } else {
+                    call.resolve(self.snapshot("unsupported", reason: "health-data-unavailable"))
+                }
+                return
+            }
             self.authorizationPending = true
             // Empty share types: Bapmunna never writes any HealthKit samples.
             self.store.requestAuthorization(toShare: [], read: [steps]) { completed, error in
@@ -118,11 +140,16 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
                     self.authorizationPending = false
                     guard self.current(call, requestGeneration) else { return }
                     guard completed, error == nil else {
+                        if self.shouldUsePedometerFallback(for: error) {
+                            self.activatePedometerFallback(call, generation: requestGeneration)
+                            return
+                        }
                         call.resolve(self.failure(error))
                         return
                     }
                     // This is a completed authorization flow, NOT proof of read permission.
                     self.defaults.set(true, forKey: self.requestedKey)
+                    self.startAlwaysOnMonitoringIfActive()
                     self.read(call, generation: requestGeneration)
                 }
             }
@@ -134,8 +161,17 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         guard defaults.bool(forKey: enabledKey) else { call.resolve(snapshot("not-connected")); return }
         guard available(call) else { return }
         guard defaults.bool(forKey: requestedKey) else { call.resolve(snapshot("permission-required")); return }
+        if usePedometerFallback || !HKHealthStore.isHealthDataAvailable() {
+            readWithPedometer(call, generation: requestGeneration, retry: retry)
+            return
+        }
         guard let steps = HKObjectType.quantityType(forIdentifier: .stepCount) else {
-            call.resolve(snapshot("unsupported", reason: "health-data-unavailable")); return
+            if PedometerFallback.isAvailable {
+                readWithPedometer(call, generation: requestGeneration, retry: retry)
+            } else {
+                call.resolve(snapshot("unsupported", reason: "health-data-unavailable"))
+            }
+            return
         }
         let end = Date()
         var deviceCalendar = Calendar(identifier: .gregorian)
@@ -164,6 +200,12 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
                     return
                 }
                 if let error = error as NSError? {
+                    if self.shouldUsePedometerFallback(for: error, allowPersistedAuthFallback: true) {
+                        self.usePedometerFallback = true
+                        self.defaults.set(true, forKey: self.pedometerFallbackKey)
+                        self.readWithPedometer(call, generation: requestGeneration, retry: retry)
+                        return
+                    }
                     // HealthKit intentionally hides read-denial. Never claim read permission
                     // from authorizationStatus(for:) (it reports WRITE authorization).
                     if error.domain == HKErrorDomain &&
@@ -175,6 +217,7 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     return
                 }
+                self.defaults.removeObject(forKey: self.pedometerFallbackKey)
                 guard let statistics = collection?.statistics(for: start), let quantity = statistics.sumQuantity() else {
                     // Empty may mean no records, denied access, or records not synced yet.
                     call.resolve(self.snapshot("no-data", queried: true, day: localDate, zone: timeZone))
@@ -201,8 +244,12 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             guard self.trusted(call) else { return }
             self.generation &+= 1
+            self.usePedometerFallback = false
+            self.stopAlwaysOnMonitoring()
+            self.defaults.set(true, forKey: self.explicitlyDisconnectedKey)
             self.defaults.removeObject(forKey: self.enabledKey)
             self.defaults.removeObject(forKey: self.requestedKey)
+            self.defaults.removeObject(forKey: self.pedometerFallbackKey)
             self.cancelQueries()
             // Apple's authorization and health store remain under the user's control.
             Task { @MainActor in
@@ -260,10 +307,94 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func available(_ call: CAPPluginCall) -> Bool {
-        guard HKHealthStore.isHealthDataAvailable() else {
+        guard HKHealthStore.isHealthDataAvailable() || PedometerFallback.isAvailable else {
             call.resolve(snapshot("unsupported", reason: "health-data-unavailable")); return false
         }
         return true
+    }
+
+    /**
+     * [EN] Switches this session to CoreMotion CMPedometer fallback after HealthKit fails
+     *      due to unavailability or missing HealthKit entitlement.
+     * [KR] HealthKit 미지원 또는 엔타이틀먼트 누락으로 실패한 경우 현재 세션을 CoreMotion
+     *      CMPedometer 폴백 경로로 전환합니다.
+     */
+    private func activatePedometerFallback(_ call: CAPPluginCall, generation requestGeneration: UInt64) {
+        usePedometerFallback = true
+        defaults.set(true, forKey: pedometerFallbackKey)
+        defaults.set(true, forKey: requestedKey)
+        startAlwaysOnMonitoringIfActive()
+        readWithPedometer(call, generation: requestGeneration)
+    }
+
+    /**
+     * [EN] Reads today's hardware step count via CoreMotion CMPedometer using the exact
+     *      PhoneStepsSnapshot schema and midnight rollover guard.
+     * [KR] CoreMotion CMPedometer로 오늘의 하드웨어 걸음수를 조회하여 동일한
+     *      PhoneStepsSnapshot 규격과 자정 경계 검증으로 응답합니다.
+     */
+    private func readWithPedometer(_ call: CAPPluginCall, generation requestGeneration: UInt64, retry: Int = 0) {
+        guard current(call, requestGeneration) else { return }
+        let end = Date()
+        var deviceCalendar = Calendar(identifier: .gregorian)
+        deviceCalendar.timeZone = TimeZone.current
+        let timeZone = deviceCalendar.timeZone.identifier
+        let start = deviceCalendar.startOfDay(for: end)
+        let localDate = dateString(end, timeZone: deviceCalendar.timeZone)
+        pedometerFallback.readTodaySteps(from: start, to: end) { [weak self] outcome in
+            guard let self else { return }
+            guard self.current(call, requestGeneration) else { return }
+            guard timeZone == TimeZone.current.identifier,
+                  localDate == self.dateString(Date(), timeZone: TimeZone.current) else {
+                if retry == 0 { self.readWithPedometer(call, generation: requestGeneration, retry: 1) }
+                else { call.resolve(self.snapshot("error", reason: "provider-error")) }
+                return
+            }
+            switch outcome {
+            case .ready(let count):
+                call.resolve(self.snapshot("ready", count: count, queried: true, day: localDate, zone: timeZone))
+            case .noData:
+                call.resolve(self.snapshot("no-data", queried: true, day: localDate, zone: timeZone))
+            case .denied:
+                call.resolve(self.snapshot("permission-denied", day: localDate, zone: timeZone))
+            case .restricted:
+                call.resolve(self.snapshot("unsupported", reason: "permission-restricted", day: localDate, zone: timeZone))
+            case .unavailable:
+                call.resolve(self.snapshot("unsupported", reason: "health-data-unavailable", day: localDate, zone: timeZone))
+            case .error:
+                call.resolve(self.snapshot("error", reason: "provider-error", day: localDate, zone: timeZone))
+            }
+        }
+    }
+
+    /**
+     * [EN] Returns true only when CoreMotion pedometer is available and HealthKit failed
+     *      due to unavailability or a missing HealthKit entitlement (never on parental restriction).
+     * [KR] CoreMotion 만보계가 지원되고 HealthKit이 미지원 또는 엔타이틀먼트 누락으로
+     *      실패한 경우에만 true를 반환합니다(기기 제한 오류에는 폴백하지 않음).
+     */
+    private func shouldUsePedometerFallback(for error: Error?, allowPersistedAuthFallback: Bool = false) -> Bool {
+        guard PedometerFallback.isAvailable else { return false }
+        guard let nsError = error as NSError? else { return false }
+        if nsError.domain == HKErrorDomain && nsError.code == HKError.Code.errorHealthDataRestricted.rawValue {
+            return false
+        }
+        if nsError.domain == HKErrorDomain && nsError.code == HKError.Code.errorHealthDataUnavailable.rawValue {
+            return true
+        }
+        let failureReason = nsError.userInfo[NSLocalizedFailureReasonErrorKey] as? String ?? ""
+        let detail = "\(nsError.localizedDescription) \(failureReason)"
+        if detail.localizedCaseInsensitiveContains("entitlement") ||
+            detail.localizedCaseInsensitiveContains("com.apple.developer.healthkit") {
+            return true
+        }
+        if allowPersistedAuthFallback && defaults.bool(forKey: pedometerFallbackKey) &&
+            nsError.domain == HKErrorDomain &&
+            (nsError.code == HKError.Code.errorAuthorizationDenied.rawValue ||
+             nsError.code == HKError.Code.errorAuthorizationNotDetermined.rawValue) {
+            return true
+        }
+        return false
     }
 
     private func failure(_ error: Error?) -> JSObject {
@@ -304,5 +435,118 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
         if let reason { result["reason"] = reason }
         return result
+    }
+
+    /**
+     * [EN] Auto-enables always-on reading without a manual button click when CoreMotion
+     *      is already OS-authorized and the user has not explicitly disconnected.
+     * [KR] 사용자가 명시적으로 연결을 끄지 않았고 OS 동작 권한이 이미 허용된 경우
+     *      별도 시작 버튼 없이 상시 측정 상태를 자동으로 활성화합니다.
+     */
+    private func autoEnableAlwaysOnIfAuthorized() {
+        guard !defaults.bool(forKey: explicitlyDisconnectedKey) else { return }
+        if !defaults.bool(forKey: enabledKey), PedometerFallback.isAvailable, PedometerFallback.isAuthorized {
+            defaults.set(true, forKey: enabledKey)
+            defaults.set(true, forKey: requestedKey)
+            if !HKHealthStore.isHealthDataAvailable() || defaults.bool(forKey: pedometerFallbackKey) {
+                usePedometerFallback = true
+                defaults.set(true, forKey: pedometerFallbackKey)
+            }
+        }
+    }
+
+    /**
+     * [EN] Starts continuous always-on step observation (CoreMotion live updates or HealthKit
+     *      HKObserverQuery) and emits `stepsUpdated` whenever today's step count changes.
+     * [KR] 상시 실시간 걸음수 감시(CoreMotion 실시간 스트림 또는 HealthKit HKObserverQuery)를
+     *      시작하고 오늘 걸음수가 갱신될 때마다 `stepsUpdated` 이벤트를 UI로 전달합니다.
+     */
+    private func startAlwaysOnMonitoringIfActive() {
+        guard !defaults.bool(forKey: explicitlyDisconnectedKey),
+              defaults.bool(forKey: enabledKey),
+              defaults.bool(forKey: requestedKey) else { return }
+        if usePedometerFallback || !HKHealthStore.isHealthDataAvailable() {
+            stopHealthObserver()
+            pedometerFallback.startLiveTodayUpdates { [weak self] outcome in
+                guard let self, self.defaults.bool(forKey: self.enabledKey) else { return }
+                let now = Date()
+                let zone = TimeZone.current.identifier
+                let day = self.dateString(now, timeZone: TimeZone.current)
+                switch outcome {
+                case .ready(let count):
+                    self.notifyListeners("stepsUpdated", data: self.snapshot("ready", count: count, queried: true, day: day, zone: zone))
+                case .denied:
+                    self.notifyListeners("stepsUpdated", data: self.snapshot("permission-denied", day: day, zone: zone))
+                case .noData:
+                    self.notifyListeners("stepsUpdated", data: self.snapshot("no-data", queried: true, day: day, zone: zone))
+                default:
+                    break
+                }
+            }
+            return
+        }
+        guard let steps = HKObjectType.quantityType(forIdentifier: .stepCount) else { return }
+        if healthObserverQuery == nil {
+            let observer = HKObserverQuery(sampleType: steps, predicate: nil) { [weak self] _, completionHandler, error in
+                defer { completionHandler() }
+                guard let self, error == nil else { return }
+                DispatchQueue.main.async {
+                    self.pushHealthKitTodaySnapshot()
+                }
+            }
+            healthObserverQuery = observer
+            store.execute(observer)
+            // Request immediate HealthKit background delivery when provisioned; ignores errors on non-background builds.
+            store.enableBackgroundDelivery(for: steps, frequency: .immediate) { _, _ in }
+        }
+        pushHealthKitTodaySnapshot()
+    }
+
+    /**
+     * [EN] Reads today's HealthKit cumulative sum and emits a live `stepsUpdated` event.
+     * [KR] 오늘의 HealthKit 누적 걸음수를 조회해 실시간 `stepsUpdated` 이벤트를 발행합니다.
+     */
+    private func pushHealthKitTodaySnapshot() {
+        guard defaults.bool(forKey: enabledKey),
+              defaults.bool(forKey: requestedKey),
+              let steps = HKObjectType.quantityType(forIdentifier: .stepCount) else { return }
+        let end = Date()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        let start = calendar.startOfDay(for: end)
+        let zone = calendar.timeZone.identifier
+        let day = dateString(end, timeZone: calendar.timeZone)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+        let interval = DateComponents(calendar: calendar, timeZone: calendar.timeZone, day: 1)
+        let query = HKStatisticsCollectionQuery(quantityType: steps, quantitySamplePredicate: predicate,
+            options: .cumulativeSum, anchorDate: start, intervalComponents: interval)
+        query.initialResultsHandler = { [weak self] q, collection, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.store.stop(q)
+                guard error == nil,
+                      let stats = collection?.statistics(for: start),
+                      let quantity = stats.sumQuantity() else { return }
+                let value = quantity.doubleValue(for: .count())
+                guard value.isFinite, value >= 0, value <= 9_007_199_254_740_991 else { return }
+                self.notifyListeners("stepsUpdated", data: self.snapshot("ready", count: Int64(value), queried: true, day: day, zone: zone))
+            }
+        }
+        store.execute(query)
+    }
+
+    private func stopHealthObserver() {
+        if let observer = healthObserverQuery {
+            store.stop(observer)
+            healthObserverQuery = nil
+        }
+        if let steps = HKObjectType.quantityType(forIdentifier: .stepCount) {
+            store.disableBackgroundDelivery(for: steps) { _, _ in }
+        }
+    }
+
+    private func stopAlwaysOnMonitoring() {
+        stopHealthObserver()
+        pedometerFallback.stopLiveUpdates()
     }
 }

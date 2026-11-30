@@ -38,6 +38,8 @@ export interface PhoneStepsPlugin {
   openWebApp(): Promise<void>;
   /** Lifecycle signal only. It carries no health data and never requests permission. */
   addListener(eventName: 'appResumed', listenerFunc: () => void): Promise<PluginListenerHandle>;
+  /** Always-on live step update pushed when OS health/pedometer observes new steps today. */
+  addListener(eventName: 'stepsUpdated', listenerFunc: (snapshot: PhoneStepsSnapshot) => void): Promise<PluginListenerHandle>;
 }
 
 export interface WalkingBoardEntry { publicId: string; nickname: string; count: number; rank: number; }

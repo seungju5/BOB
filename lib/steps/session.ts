@@ -56,8 +56,21 @@ export function createStepsSession(driver: PhoneStepsPlugin, emit: (value: Steps
     return true;
   }
 
+  /**
+   * [EN] Applies an always-on native `stepsUpdated` push snapshot immediately without
+   *      showing a loading flicker or interrupting connect/disconnect operations.
+   * [KR] 네이티브 상시 측정(`stepsUpdated`)으로 전달된 오늘 걸음수 스냅샷을 검증 후
+   *      로딩 깜빡임이나 연결 작업 중단 없이 화면에 즉시 반영합니다.
+   */
+  function applyLiveSnapshot(raw: unknown) {
+    if (disposed || active?.action === "connect" || active?.action === "disconnect") return;
+    const validated = validateSteps(raw, now(), zone());
+    if (validated.status === "error") return;
+    publish(validated, false);
+  }
+
   return {
-    run, invalidateDate,
+    run, invalidateDate, applyLiveSnapshot,
     dispose() { disposed = true; revision += 1; active = null; readAgain = false; current = emptySteps("not-connected", now(), zone()); },
   };
 }

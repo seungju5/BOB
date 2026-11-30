@@ -29,6 +29,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -51,6 +52,7 @@ class PhoneStepsPlugin : Plugin() {
     private val rankReads = Mutex()
     private var reminderGeneration = 0L
     private var pendingReminderPermission: Pair<String, Long>? = null
+    private var resumeRefreshJob: Job? = null
 
     override fun load() {
         preferences = context.getSharedPreferences("warming_up_health_steps", Context.MODE_PRIVATE)
@@ -81,14 +83,14 @@ class PhoneStepsPlugin : Plugin() {
             val linkRevision = walking.revision
             val healthRevision = generation
             val value = readRankSnapshot()
-            when (RankingReadDecision.afterRead(value.optString("status"), healthRevision == generation, preferences.getBoolean("enabled", false), foreground)) {
+            when (RankingReadDecision.afterRead(value.optString("status"), healthRevision == generation, preferences.getBoolean(ENABLED_KEY, false), foreground)) {
                 RankingReadDecision.Action.STALE -> throw WalkingFailure("stale_request")
                 RankingReadDecision.Action.SKIP -> { call.resolve(JSObject().put("ok", false).put("reason", value.optString("status", "no-data"))); return@withLock }
                 RankingReadDecision.Action.UPLOAD -> Unit
             }
             call.resolve(walking.sync(value, linkRevision,
                 healthPermitted = { HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE && HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions().containsAll(readPermissions) },
-                stillCurrent = { foreground && healthRevision == generation && preferences.getBoolean("enabled", false) }))
+                stillCurrent = { foreground && healthRevision == generation && preferences.getBoolean(ENABLED_KEY, false) }))
         }
     }
     @PluginMethod fun openWalkingWebApp(call: PluginCall) = launchWalking(call) {
@@ -123,16 +125,16 @@ class PhoneStepsPlugin : Plugin() {
         val revision = generation
         val window = StepWindow(Instant.now(), ZoneId.of("Asia/Seoul"))
         fun result(status: String, count: Long? = null, reason: String? = null) = snapshot(status, count, window, reason).apply { put("queriedAt", window.end.toString()) }
-        if (!preferences.getBoolean("enabled", false)) return result("not-connected")
+        if (!preferences.getBoolean(ENABLED_KEY, false)) return result("not-connected")
         if (!foreground) throw WalkingFailure("app_backgrounded")
         val availability = HealthConnectClient.getSdkStatus(context)
         if (availability != HealthConnectClient.SDK_AVAILABLE) return result("unsupported", reason = "health-connect-unavailable")
         val client = HealthConnectClient.getOrCreate(context)
         if (!client.permissionController.getGrantedPermissions().containsAll(readPermissions)) return result("permission-denied", reason = "permission-revoked")
-        if (!foreground || generation != revision || !preferences.getBoolean("enabled", false)) throw WalkingFailure("stale_request")
+        if (!foreground || generation != revision || !preferences.getBoolean(ENABLED_KEY, false)) throw WalkingFailure("stale_request")
         if (!window.start.isBefore(window.end)) return result("no-data")
         val value = client.aggregate(AggregateRequest(metrics = setOf(StepsRecord.COUNT_TOTAL), timeRangeFilter = TimeRangeFilter.between(window.start, window.end), dataOriginFilter = setOf(DataOrigin(SAMSUNG_HEALTH_PACKAGE))))
-        if (generation != revision || !preferences.getBoolean("enabled", false)) throw WalkingFailure("stale_request")
+        if (generation != revision || !preferences.getBoolean(ENABLED_KEY, false)) throw WalkingFailure("stale_request")
         if (!client.permissionController.getGrantedPermissions().containsAll(readPermissions)) return result("permission-denied", reason = "permission-revoked")
         if (!window.isCurrent(Instant.now(), ZoneId.of("Asia/Seoul"))) return result("no-data")
         val count = StepWindow.validateCount(value[StepsRecord.COUNT_TOTAL])
@@ -157,11 +159,17 @@ class PhoneStepsPlugin : Plugin() {
         }
         val requestGeneration = ++generation
         callGenerations[call.callbackId] = requestGeneration
-        preferences.edit().putBoolean("enabled", true).apply()
+        preferences.edit()
+            .remove(EXPLICITLY_DISCONNECTED_KEY)
+            .putBoolean(ENABLED_KEY, true)
+            .apply()
         val granted = client.permissionController.getGrantedPermissions()
         if (!current(call, requestGeneration)) return@launchCall
         if (granted.containsAll(readPermissions)) {
-            preferences.edit().putBoolean("hadReadPermission", true).apply()
+            preferences.edit()
+                .putBoolean(HAD_READ_PERMISSION_KEY, true)
+                .putBoolean(PERMISSION_REQUESTED_KEY, true)
+                .apply()
             read(call, requestGeneration)
         } else {
             pendingPermission = Pair(call.callbackId, requestGeneration)
@@ -190,10 +198,10 @@ class PhoneStepsPlugin : Plugin() {
             val granted = client.permissionController.getGrantedPermissions()
             if (!current(call, pending.second)) return@launchCall
             if (granted.containsAll(readPermissions)) {
-                preferences.edit().putBoolean("hadReadPermission", true).putBoolean("permissionRequested", true).apply()
+                preferences.edit().putBoolean(HAD_READ_PERMISSION_KEY, true).putBoolean(PERMISSION_REQUESTED_KEY, true).apply()
                 read(call, pending.second)
             } else {
-                preferences.edit().putBoolean("permissionRequested", true).apply()
+                preferences.edit().putBoolean(PERMISSION_REQUESTED_KEY, true).apply()
                 call.resolve(snapshot("permission-denied", reason = deniedReason()))
             }
         }
@@ -201,18 +209,25 @@ class PhoneStepsPlugin : Plugin() {
 
     private suspend fun read(call: PluginCall, requestGeneration: Long, retry: Int = 0) {
         if (!current(call, requestGeneration)) return
-        if (!preferences.getBoolean("enabled", false)) {
-            call.resolve(snapshot("not-connected")); return
+        var autoEnabledClient: HealthConnectClient? = null
+        if (!preferences.getBoolean(ENABLED_KEY, false)) {
+            autoEnabledClient = tryAutoEnableIfGranted(requestGeneration)
+            if (!current(call, requestGeneration)) return
+            if (!preferences.getBoolean(ENABLED_KEY, false)) {
+                call.resolve(snapshot("not-connected")); return
+            }
         }
-        val client = clientOrResolve(call) ?: return
-        val granted = client.permissionController.getGrantedPermissions()
-        if (!current(call, requestGeneration)) return
-        if (!granted.containsAll(readPermissions)) {
-            val asked = preferences.getBoolean("permissionRequested", false) || preferences.getBoolean("hadReadPermission", false)
-            call.resolve(snapshot(if (asked) "permission-denied" else "permission-required", reason = deniedReason()))
-            return
+        val client = autoEnabledClient ?: clientOrResolve(call) ?: return
+        if (autoEnabledClient == null) {
+            val granted = client.permissionController.getGrantedPermissions()
+            if (!current(call, requestGeneration)) return
+            if (!granted.containsAll(readPermissions)) {
+                val asked = preferences.getBoolean(PERMISSION_REQUESTED_KEY, false) || preferences.getBoolean(HAD_READ_PERMISSION_KEY, false)
+                call.resolve(snapshot(if (asked) "permission-denied" else "permission-required", reason = deniedReason()))
+                return
+            }
+            preferences.edit().putBoolean(HAD_READ_PERMISSION_KEY, true).apply()
         }
-        preferences.edit().putBoolean("hadReadPermission", true).apply()
         val window = StepWindow(Instant.now(), ZoneId.systemDefault())
         if (!window.start.isBefore(window.end)) {
             call.resolve(snapshot("no-data", window = window)); return
@@ -242,7 +257,12 @@ class PhoneStepsPlugin : Plugin() {
     @PluginMethod fun disconnect(call: PluginCall) = launchCall(call) {
         generation++
         callGenerations[call.callbackId] = generation
-        preferences.edit().clear().apply()
+        resumeRefreshJob?.cancel()
+        resumeRefreshJob = null
+        preferences.edit()
+            .clear()
+            .putBoolean(EXPLICITLY_DISCONNECTED_KEY, true)
+            .apply()
         // First stop every new read/upload, then revoke the scoped rank device.
         // A failed network revoke remains durably pending and blocks future uploads.
         try { walking.disconnect() } catch (_: Exception) {}
@@ -282,10 +302,117 @@ class PhoneStepsPlugin : Plugin() {
     override fun handleOnResume() {
         super.handleOnResume()
         foreground = true
-        // Refresh is the UI's decision. No health read, permission, or payload here.
         notifyListeners("appResumed", JSObject())
+        if (!::preferences.isInitialized) return
+        resumeRefreshJob?.cancel()
+        resumeRefreshJob = null
+        if (!preferences.getBoolean(EXPLICITLY_DISCONNECTED_KEY, false)) {
+            val resumeGeneration = generation
+            // Non-prompting always-on refresh: emits `stepsUpdated` only if READ_STEPS is already granted.
+            resumeRefreshJob = scope.launch {
+                pushAlwaysOnStepsOnResume(resumeGeneration)
+            }
+        }
     }
-    override fun handleOnPause() { foreground = false; super.handleOnPause() }
+
+    override fun handleOnPause() {
+        foreground = false
+        resumeRefreshJob?.cancel()
+        resumeRefreshJob = null
+        super.handleOnPause()
+    }
+
+    /**
+     * [EN] Returns true only while this resume refresh matches the active generation,
+     *      the app remains in the foreground, and the user has not explicitly disconnected.
+     * [KR] 현재 세대(generation)가 유지되고 앱이 포그라운드 상태이며
+     *      사용자가 명시적으로 연결을 해제하지 않은 경우에만 true를 반환합니다.
+     */
+    private fun isResumePushValid(expectedGeneration: Long): Boolean =
+        foreground && generation == expectedGeneration && !preferences.getBoolean(EXPLICITLY_DISCONNECTED_KEY, false)
+
+    /**
+     * [EN] Silently checks Health Connect for an existing READ_STEPS grant without showing
+     *      any OS permission prompt; if granted and not explicitly disconnected, auto-enables
+     *      always-on tracking preferences and returns the HealthConnectClient.
+     * [KR] OS 권한 팝업을 띄우지 않고 Health Connect의 READ_STEPS 권한 보유 여부를 조용히 확인하며,
+     *      명시적 연결 해제 상태가 아니고 이미 권한이 허용된 경우 상시 측정 설정을 자동 활성화하고 클라이언트를 반환합니다.
+     */
+    private suspend fun tryAutoEnableIfGranted(
+        expectedGeneration: Long,
+        requireForeground: Boolean = false
+    ): HealthConnectClient? {
+        if (preferences.getBoolean(EXPLICITLY_DISCONNECTED_KEY, false)) return null
+        if (requireForeground && !foreground) return null
+        if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return null
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = try {
+            client.permissionController.getGrantedPermissions()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        if (generation != expectedGeneration ||
+            preferences.getBoolean(EXPLICITLY_DISCONNECTED_KEY, false) ||
+            (requireForeground && !foreground)
+        ) {
+            return null
+        }
+        if (!granted.containsAll(readPermissions)) return null
+        preferences.edit()
+            .putBoolean(ENABLED_KEY, true)
+            .putBoolean(HAD_READ_PERMISSION_KEY, true)
+            .putBoolean(PERMISSION_REQUESTED_KEY, true)
+            .apply()
+        return client
+    }
+
+    /**
+     * [EN] Silently verifies an existing Health Connect READ_STEPS grant on app resume,
+     *      auto-enables always-on tracking without showing a permission dialog, reads today's
+     *      Samsung Health steps, and emits a `stepsUpdated` event for ready or no-data snapshots.
+     * [KR] 앱 복귀 시 권한 팝업 없이 Health Connect의 READ_STEPS 권한을 조용히 확인해
+     *      상시 측정 상태를 자동 활성화하고, 오늘의 삼성 헬스 걸음수를 조회해
+     *      ready 또는 no-data 스냅샷일 때 `stepsUpdated` 이벤트를 발행합니다.
+     */
+    private suspend fun pushAlwaysOnStepsOnResume(resumeGeneration: Long, retry: Int = 0) {
+        if (!isResumePushValid(resumeGeneration)) return
+        try {
+            val client = tryAutoEnableIfGranted(resumeGeneration, requireForeground = true) ?: return
+            if (!isResumePushValid(resumeGeneration) || !preferences.getBoolean(ENABLED_KEY, false)) return
+            val window = StepWindow(Instant.now(), ZoneId.systemDefault())
+            if (!window.start.isBefore(window.end)) {
+                if (isResumePushValid(resumeGeneration) && preferences.getBoolean(ENABLED_KEY, false)) {
+                    notifyListeners("stepsUpdated", snapshot("no-data", window = window))
+                }
+                return
+            }
+            val aggregate = client.aggregate(AggregateRequest(
+                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                timeRangeFilter = TimeRangeFilter.between(window.start, window.end),
+                dataOriginFilter = setOf(DataOrigin(SAMSUNG_HEALTH_PACKAGE))
+            ))
+            if (!isResumePushValid(resumeGeneration) || !preferences.getBoolean(ENABLED_KEY, false)) return
+            // Recheck after the asynchronous read, since the user can revoke at any time.
+            val stillGranted = client.permissionController.getGrantedPermissions().containsAll(readPermissions)
+            if (!isResumePushValid(resumeGeneration) || !preferences.getBoolean(ENABLED_KEY, false)) return
+            if (!stillGranted) return
+            if (!window.isCurrent(Instant.now(), ZoneId.systemDefault())) {
+                if (retry == 0) pushAlwaysOnStepsOnResume(resumeGeneration, 1)
+                return
+            }
+            val count = StepWindow.validateCount(aggregate[StepsRecord.COUNT_TOTAL])
+            val payload = snapshot(if (count == null) "no-data" else "ready", count, window)
+            if (isResumePushValid(resumeGeneration) && preferences.getBoolean(ENABLED_KEY, false)) {
+                notifyListeners("stepsUpdated", payload)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Never surface provider errors, leak details, or fabricate steps on silent resume refresh.
+        }
+    }
 
     private fun launchCall(call: PluginCall, block: suspend () -> Unit) {
         scope.launch {
@@ -313,7 +440,7 @@ class PhoneStepsPlugin : Plugin() {
             } catch (_: Exception) {
                 // Do not send provider errors, raw records, or identifiers to JS/logs.
                 if (callGenerations[call.callbackId] != generation) call.reject("The request was superseded.", "STALE_REQUEST")
-                else if (!preferences.getBoolean("enabled", false)) call.resolve(snapshot("not-connected"))
+                else if (!preferences.getBoolean(ENABLED_KEY, false)) call.resolve(snapshot("not-connected"))
                 else call.resolve(snapshot("error", reason = "provider-error"))
             } finally {
                 callGenerations.remove(call.callbackId)
@@ -342,7 +469,7 @@ class PhoneStepsPlugin : Plugin() {
         else -> { call.resolve(snapshot("unsupported", reason = "health-connect-unavailable")); null }
     }
 
-    private fun deniedReason(): String? = if (preferences.getBoolean("hadReadPermission", false)) "permission-revoked" else null
+    private fun deniedReason(): String? = if (preferences.getBoolean(HAD_READ_PERMISSION_KEY, false)) "permission-revoked" else null
 
     private fun snapshot(status: String, count: Long? = null, window: StepWindow? = null, reason: String? = null): JSObject {
         val now = Instant.now()
@@ -361,10 +488,20 @@ class PhoneStepsPlugin : Plugin() {
         }
     }
 
-    override fun handleOnDestroy() { generation++; scope.cancel(); super.handleOnDestroy() }
+    override fun handleOnDestroy() {
+        generation++
+        resumeRefreshJob?.cancel()
+        resumeRefreshJob = null
+        scope.cancel()
+        super.handleOnDestroy()
+    }
 
     companion object {
         private const val SAMSUNG_HEALTH_PACKAGE = "com.sec.android.app.shealth"
         private const val WEB_APP_URL = "https://warming-up-bapmunna.web.app/"
+        private const val ENABLED_KEY = "enabled"
+        private const val HAD_READ_PERMISSION_KEY = "hadReadPermission"
+        private const val PERMISSION_REQUESTED_KEY = "permissionRequested"
+        private const val EXPLICITLY_DISCONNECTED_KEY = "explicitly_disconnected"
     }
 }

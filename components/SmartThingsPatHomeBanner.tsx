@@ -81,7 +81,7 @@ export function SmartThingsPatHomeBanner() {
           className="mt-3 rounded-xl bg-butter-soft p-3 text-[15px] font-semibold text-cocoa"
         >
           {signal.cooking === false
-            ? "700W 이상 취사 신호는 감지되지 않았어요 (보온·대기 상태)."
+            ? "전력 데이터 정상 수신 중 · 현재 보온·대기 상태예요 (평소 대비 취사 패턴 감지 시 자동 표시)"
             : signal.hasPowerData
               ? "전력 데이터는 수신됐지만 현재 취사 판정 기록이 없어요."
               : "아직 수신된 전력 측정 기록이 없어요."}

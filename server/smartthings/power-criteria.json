@@ -1,5 +1,8 @@
 {
   "highWatts": 700,
+  "relativeCookMinWatts": 700,
+  "relativeRiseMultiplier": 3.5,
+  "relativeRiseDeltaWatts": 500,
   "checkIntervalMinutes": 10,
   "maxGapMinutes": 3,
   "readingIntervalMinutes": 1,

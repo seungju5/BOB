@@ -52,8 +52,8 @@ function Onboarding({ state, actions, live }: { state: AppView; actions: AppActi
     setError("");
     try {
       await actions.saveOnboarding(nextStep, patch);
-    } catch {
-      setError("저장 결과를 확인하지 못했어요. 입력한 내용을 확인하고 다시 눌러 주세요.");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "저장 결과를 확인하지 못했어요. 입력한 내용을 확인하고 다시 눌러 주세요.");
     } finally {
       setBusy(false);
       saving.current = false;
@@ -103,6 +103,11 @@ function HouseholdStep({ state, next }: StepProps) {
     </div>
     <Footer>
       <p className="text-[16px] leading-relaxed text-muted">기기 연결과 생활 기준은 홈의 설정에서 이어갈 수 있어요.</p>
+      {(!valid || !consent) ? (
+        <p role="status" className="text-[15px] font-semibold text-muted">
+          {problems.relation ?? problems.name ?? problems.phone ?? "아래 어르신 정보 이용 동의에 체크하면 다음 단계로 넘어갈 수 있어요."}
+        </p>
+      ) : null}
       <Button disabled={!valid || !consent} onClick={() => { if (valid && consent) next(patch()); }}>저장하고 내용 확인</Button>
     </Footer>
   </>;
@@ -207,7 +212,7 @@ function PairStep({ state, actions, live, next }: StepProps & { actions: AppActi
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const requesting = useRef(false);
-  const available = careDataAvailable(state);
+  const available = careDataAvailable(state) && state.dataSource !== "firebase";
   const requestCode = async () => {
     if (!live || !available || !state.seniorConsent || requesting.current) return;
     requesting.current = true; setBusy(true); setError("");

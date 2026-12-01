@@ -64,7 +64,7 @@ export function countConsecutiveMissed(slots) {
 export function evaluateHouseholdPilotAlerts({ record, settings, household, nowMs }) {
   if (!record?.signal) return { active: [], missedCount: 0, elapsedHours: null, relation: '어르신' };
   const windows = Array.isArray(settings?.windows) && settings.windows.length > 0 ? settings.windows : DEFAULT_WINDOWS;
-  const missedThreshold = Number.isInteger(settings?.missedMealsThreshold) ? settings.missedMealsThreshold : 3;
+  const missedThreshold = Number.isInteger(settings?.missedMealsThreshold) ? settings.missedMealsThreshold : 2;
   const fastingHours = Number.isInteger(settings?.fastingHours) ? settings.fastingHours : 48;
   const emergencyHours = Number.isInteger(settings?.emergencyHours) ? settings.emergencyHours : 72;
   const relation = (typeof settings?.relationLabel === 'string' && settings.relationLabel.trim())

@@ -5,16 +5,18 @@ import { ShareApp } from "@/components/ShareApp";
 import { ImpactConnectionLinks } from "@/components/ImpactConnectionLinks";
 import { Logo, Mascot } from "@/components/Mascot";
 import { IconArrowRight, IconBell, IconChart, IconSettings } from "@/components/icons";
-import { useApp } from "@/lib/data/useApp";
 
+/**
+ * [EN] Renders the guardian More menu with direct walking, alerts, report, and settings links.
+ * [KR] 보호자 더보기 화면의 산책·알림·리포트·설정 이동 메뉴와 공유 영역을 렌더링합니다.
+ */
 export default function MorePage() {
-  const { view, operator } = useApp();
   return <main className="flex flex-1 flex-col px-6 py-6">
     <Logo />
     <h1 className="mt-7 text-[30px] font-extrabold text-cocoa">더보기</h1>
     <div className="mt-6 overflow-hidden rounded-[1.75rem] border border-line">
       {[
-        { href: view?.mode === 'demo' ? '/walking/demo' : '/walking/#trail', label: '워밍이의 산책', Icon: IconChart },
+        { href: "/walking/steps?from=guardian", label: "워밍이의 산책", Icon: IconChart },
         { href: "/alerts", label: "받은 알림", Icon: IconBell },
         { href: "/report", label: "패턴 리포트", Icon: IconChart },
         { href: "/settings", label: "생활 알림 설정", Icon: IconSettings },
@@ -24,7 +26,6 @@ export default function MorePage() {
         <IconArrowRight className="h-5 w-5 shrink-0 text-muted" />
       </Link>)}
     </div>
-    {operator && <Link href="/admin/" className="mt-4 flex min-h-12 items-center gap-3 rounded-2xl border border-line px-4 py-3 font-bold text-cocoa"><IconChart className="h-5 w-5"/>팀 운영 스튜디오</Link>}
     <ImpactConnectionLinks />
     <ShareApp />
     <Mascot className="mx-auto mt-auto h-32 w-32 pt-6" />

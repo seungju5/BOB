@@ -112,7 +112,7 @@ export default function TutorialPage() {
     try {
       const next = await completeTutorial(view.onboardingStep, actions);
       router.push(next);
-    } catch { setSaveError("소개를 저장하지 못했어요. 다시 시도해 주세요."); }
+    } catch (err) { setSaveError(err instanceof Error && err.message ? err.message : "소개를 저장하지 못했어요. 다시 시도해 주세요."); }
     finally { saving.current = false; setBusy(false); }
   };
 

@@ -54,7 +54,7 @@ export function SmartThingsPatLocalCard() {
       </h2>
       <p className="mt-1 text-[15px] leading-relaxed text-muted">
         로컬 브릿지(127.0.0.1:8787)를 통해 내 SmartThings 계정의 전력 측정 플러그를 직접 조회합니다.
-        토큰과 원시 전력값(W)은 저장하지 않고, 700W 이상 취사 판정과 측정 시각만 화면에 표시합니다.
+        토큰과 원시 전력값(W)은 저장하지 않고, 평소 보온 대비 상대 취사 패턴 판정과 측정 시각만 화면에 표시합니다.
       </p>
 
       <div className="mt-3 rounded-xl bg-butter-soft p-3 text-[15px] text-cocoa">

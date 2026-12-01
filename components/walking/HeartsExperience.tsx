@@ -215,26 +215,36 @@ export function HeartsExperience({mode,transport,embedded=false}:Props){
   return embedded?<section className="bapmunna-hearts is-embedded">{content}</section>:<main className="bapmunna-hearts">{content}</main>;
 }
 
+/**
+ * [EN] Sanitizes numeric daily step goal input by keeping digits only, stripping leading zeros, and capping at 5 digits.
+ * [KR] 하루 목표 걸음수 입력에서 숫자만 남기고 앞자리 0을 자동 제거해 '010000' 같은 입력 불편을 방지합니다.
+ */
+export function sanitizeGoalDigits(raw: string): string {
+  return raw.replace(/\D/g, '').replace(/^0+/, '').slice(0, 5);
+}
+
 function HeartsConsent({busy,native,onJoin}:{busy:boolean;native:boolean;onJoin:(body:Record<string,unknown>)=>void}){
-  const [agreed,setAgreed]=useState(false),[goal,setGoal]=useState(5000);
-  return <form onSubmit={event=>{event.preventDefault();if(agreed)onJoin({consentVersion:HEARTS_CONSENT,enabled:true,goal,leagueEnabled:false,region:''});}}>
+  const [agreed,setAgreed]=useState(false),[goalText,setGoalText]=useState('5000');
+  const goal=goalText?Number(goalText):NaN,goalValid=Number.isInteger(goal)&&goal>=500&&goal<=20000;
+  return <form onSubmit={event=>{event.preventDefault();if(agreed&&goalValid)onJoin({consentVersion:HEARTS_CONSENT,enabled:true,goal,leagueEnabled:false,region:''});}}>
     <p>{native?'내 휴대폰의 걸음과 가족 응원을':'연결한 휴대폰의 걸음과 가족 응원을'} 하트로 함께 모아요. 주간 순위 공개는 따로 선택해요.</p>
-    <label className="hearts-field">내가 정한 하루 목표<input type="number" min="500" max="20000" step="100" value={goal} required onChange={event=>setGoal(Number(event.target.value))}/><small>예시 기본값이에요. 몸 상태에 맞게 정해요.</small></label>
+    <label className="hearts-field">내가 정한 하루 목표<input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="5000" value={goalText} required onChange={event=>setGoalText(sanitizeGoalDigits(event.target.value))}/><small>{goalValid?'예시 기본값이에요. 몸 상태에 맞게 정해요.':'500~20,000 걸음 사이 숫자로 입력해 주세요.'}</small></label>
     <details className="hearts-explainer"><summary>저장·공유 내용을 확인해 주세요</summary><p>하루 걸음·달성 요약은 최대 35일, 응원·사진은 30일 동안 저장해요. 모은 하트·구매 차림은 이용하는 동안 유지돼요. 연결된 가족 계정과 휴대폰에서만 응원을 볼 수 있어요.</p><p>설정에서 끄거나 하트 기록을 삭제할 수 있어요. 건강 앱의 원본은 지우지 않아요. 문의는 <a href={`mailto:${PRIVACY_SUPPORT_EMAIL}`}>{PRIVACY_SUPPORT_EMAIL}</a>로 보내 주세요.</p></details>
     <label className="hearts-check"><input type="checkbox" checked={agreed} onChange={event=>setAgreed(event.target.checked)}/><span>걸음 요약과 하트·가족 응원 이용에 동의해요.</span></label>
-    <button className="hearts-primary" disabled={busy||!agreed} type="submit">동의하고 산책 하트 켜기</button>
+    <button className="hearts-primary" disabled={busy||!agreed||!goalValid} type="submit">동의하고 산책 하트 켜기</button>
   </form>;
 }
 
 function SettingsDialog({error,snapshot,summaryGoal,busy,demo,onClose,onSave,onDelete}:{error:string;snapshot:HeartsSnapshot;summaryGoal:number;busy:boolean;demo:boolean;onClose:()=>void;onSave:(body:Record<string,unknown>)=>Promise<void>;onDelete:()=>Promise<void>}){
-  const [goal,setGoal]=useState(summaryGoal),[enabled,setEnabled]=useState(snapshot.enabled),[leagueEnabled,setLeagueEnabled]=useState(snapshot.leagueEnabled),[region,setRegion]=useState(snapshot.region),[deleting,setDeleting]=useState(false);
+  const [goalText,setGoalText]=useState(()=>String(summaryGoal)),[enabled,setEnabled]=useState(snapshot.enabled),[leagueEnabled,setLeagueEnabled]=useState(snapshot.leagueEnabled),[region,setRegion]=useState(snapshot.region),[deleting,setDeleting]=useState(false);
+  const goal=goalText?Number(goalText):NaN,goalValid=Number.isInteger(goal)&&goal>=500&&goal<=20000;
   return <div className="hearts-dialog-shade"><section className="hearts-dialog" role="dialog" aria-modal="true" aria-label="산책 하트 설정"><button autoFocus className="hearts-dialog-close" onClick={onClose}>닫기</button><h2>산책 하트 설정</h2>{error?<p role="alert" className="hearts-status is-error">{error}</p>:null}
-    {snapshot.joined?<form onSubmit={event=>{event.preventDefault();void onSave({goal,enabled,leagueEnabled,region:region.trim()});}}>
+    {snapshot.joined?<form onSubmit={event=>{event.preventDefault();if(goalValid)void onSave({goal,enabled,leagueEnabled,region:region.trim()});}}>
       <label className="hearts-check"><input type="checkbox" checked={enabled} onChange={event=>setEnabled(event.target.checked)}/><span>산책 하트 켜기</span></label><p className="hearts-small">끄면 새 기록·하트를 모으지 않아요. 기존 하트와 차림은 남아요.</p>
-      <label className="hearts-field">내일부터의 하루 목표<input type="number" min="500" max="20000" step="100" required value={goal} onChange={event=>setGoal(Number(event.target.value))}/><small>오늘 목표는 그대로예요. 식사량·칼로리로 정하지 않아요.</small></label>
+      <label className="hearts-field">내일부터의 하루 목표<input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="5000" required value={goalText} onChange={event=>setGoalText(sanitizeGoalDigits(event.target.value))}/><small>{goalValid?'오늘 목표는 그대로예요. 식사량·칼로리로 정하지 않아요.':'500~20,000 걸음 사이 숫자로 입력해 주세요.'}</small></label>
       <label className="hearts-check"><input type="checkbox" checked={leagueEnabled} onChange={event=>setLeagueEnabled(event.target.checked)}/><span>별명·주간 하트 점수·선택한 지역을 리그 참여자와 공유해요.</span></label>
       {leagueEnabled?<label className="hearts-field">같이 걷는 지역 · 선택<input value={region} maxLength={30} placeholder="예: 세종 조치원" onChange={event=>setRegion(event.target.value)}/><small>시·구 정도만 적어요. 상세 주소는 적지 않아요.</small></label>:null}
-      <button className="hearts-primary" disabled={busy} type="submit">설정 저장</button>
+      <button className="hearts-primary" disabled={busy||!goalValid} type="submit">설정 저장</button>
     </form>:<p>계정과 휴대폰을 연결하고 하트 이용을 켠 뒤 설정할 수 있어요.</p>}
     <Link className="hearts-secondary" href="/health">걸음수 연결·산책 알림 설정</Link>
     {snapshot.joined?<div className="hearts-delete">{deleting?<><p>{demo?'가상 체험을 처음으로 돌릴까요?':'모은 하트·차림·하트 기록·가족 응원을 모두 지울까요? 건강 앱 원본과 기존 랭킹 연결은 유지돼요.'}</p><button className="hearts-secondary" disabled={busy} onClick={()=>void onDelete()}>{demo?'체험 초기화':'네, 하트 기록 삭제'}</button><button className="hearts-text-button" onClick={()=>setDeleting(false)}>그대로 둘게요</button></>:<button className="hearts-text-button" onClick={()=>setDeleting(true)}>{demo?'체험 기록 초기화':'하트 이용 종료·기록 삭제'}</button>}</div>:null}

@@ -1,4 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
+import {sanitizeGoalDigits} from '@/components/walking/HeartsExperience';
 import {advanceHearts,heartSummary} from '@/packages/walking-hearts/core.mjs';
 import {validateHeartsSnapshot,heartsError} from '@/lib/hearts/client';
 import {createHeartsDemo,actHeartsDemo,unlockDemoMessages,readHeartsDemo,saveHeartsDemo} from '@/lib/hearts/demo';
@@ -91,5 +92,16 @@ describe('native bridge contention',()=>{
     await expect(createNativeHeartsTransport(invoke).request('heartmessage',{text:'blocked'})).rejects.toThrow('guardian_only');
     expect(invoke).not.toHaveBeenCalled();expect(heartsError({code:'UNIMPLEMENTED'})).toContain('업데이트');
     expect(heartsError({code:'secret-private-error'})).not.toContain('secret');
+  });
+});
+describe('목표 걸음수 입력 앞자리 0 제거 (sanitizeGoalDigits)',()=>{
+  it('strips leading zeros, non-digits, and caps length to 5 digits cleanly',()=>{
+    expect(sanitizeGoalDigits('')).toBe('');
+    expect(sanitizeGoalDigits('0')).toBe('');
+    expect(sanitizeGoalDigits('000')).toBe('');
+    expect(sanitizeGoalDigits('010000')).toBe('10000');
+    expect(sanitizeGoalDigits('05000')).toBe('5000');
+    expect(sanitizeGoalDigits('10,000걸음')).toBe('10000');
+    expect(sanitizeGoalDigits('123456')).toBe('12345');
   });
 });

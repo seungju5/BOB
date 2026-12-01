@@ -36,7 +36,7 @@ export default function AlertsPage() {
   }, [view]);
 
   return (
-    <main className="flex flex-col pb-8">
+    <main className="flex min-w-0 flex-col pb-8">
       <PageHeader
         title="알림"
         right={
@@ -47,7 +47,7 @@ export default function AlertsPage() {
           ) : null
         }
       />
-      <div className="flex flex-col gap-3 px-6">
+      <div className="flex min-w-0 flex-col gap-3 px-6">
         <p className="text-[16px] text-muted">리포트와 가족의 소식을 모아 봐요.</p>
         <Link href="/report" className="flex min-h-16 items-center gap-3 rounded-2xl border border-line bg-sage p-4 text-cocoa">
           <IconChart aria-hidden className="h-6 w-6 shrink-0" />
@@ -92,7 +92,7 @@ export default function AlertsPage() {
             return (
               <article key={a.id} id={"notice-" + a.id} tabIndex={-1} className={`rounded-[1.5rem] p-5 ${done ? "border border-line" : ALERT_TONE[a.type]}`}>
                 <div className="flex items-start justify-between gap-3">
-                  <p className={`text-[16px] font-bold ${done ? "text-cocoa/60" : "text-cocoa"}`}>{copy.title}</p>
+                  <p className={`min-w-0 break-words text-[16px] font-bold ${done ? "text-cocoa/60" : "text-cocoa"}`}>{copy.title}</p>
                   <time className="shrink-0 text-[12px] text-muted">
                     {kstDate(t).slice(5).replace("-", "/")} {kstTime(t)}
                   </time>

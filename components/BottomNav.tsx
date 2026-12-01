@@ -20,14 +20,14 @@ export function BottomNav() {
   const { view, accountKey } = useApp();
   const badge = view ? unackedAlerts(view).length : 0;
   return (
-    <div className="sticky bottom-0 z-40 mt-auto">
+    <div className="sticky bottom-0 z-40 mt-auto w-full min-w-0">
       {path === "/home" && view && <div className="rabbit-burrow-shelf"><MotionSummaryLink key={accountKey ?? view.mode} guardian demo={view.mode === "demo"} owner={pushOwner(accountKey) ?? undefined} /></div>}
-      <nav aria-label="주요 메뉴" className="border-t border-line bg-paper/95 backdrop-blur">
+      <nav aria-label="주요 메뉴" className="w-full border-t border-line bg-paper/95 backdrop-blur">
       <ul className="grid grid-cols-3 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {items.map(({ href, label, Icon }) => {
           const active = path === href || (href === "/more" && ["/report", "/alerts", "/settings"].includes(path));
           return (
-            <li key={href}>
+            <li key={href} className="min-w-0">
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}

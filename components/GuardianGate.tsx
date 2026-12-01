@@ -67,8 +67,8 @@ function GuardianSession({children}: {children: ReactNode}) {
     </main>;
   }
   if (needsLogin || needsRealAccount || fromNotice || !view || (view.onboardingStep <= 7 && !householdPage)) return waiting;
-  return <div key={accountKey} className="flex flex-1 flex-col">
-    {isDemoView(view) && <p className="border-b border-line bg-butter-soft px-6 py-2 text-sm text-cocoa"><strong>예시 체험 중</strong> · 화면의 기기와 가족 기록은 가상 데이터예요.</p>}
+  return <div key={accountKey} className="flex min-w-0 flex-1 flex-col">
+    {isDemoView(view) && <p className="break-words border-b border-line bg-butter-soft px-6 py-2 text-sm text-cocoa"><strong>예시 체험 중</strong> · 화면의 기기와 가족 기록은 가상 데이터예요.</p>}
     {children}
   </div>;
 }

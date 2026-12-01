@@ -44,7 +44,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko" className="h-full antialiased">
       <body className="min-h-full">
-        <div className="app-frame mx-auto flex min-h-dvh w-full max-w-[440px] flex-col bg-paper shadow-[0_0_0_1px_var(--color-line)]">
+        {/* [EN] Constrain the mobile frame width with min-w-0 and overflow-x-clip (preserving sticky nav/buttons). */}
+        {/* [KR] 모바일 프레임에 min-w-0과 overflow-x-clip을 적용해 sticky 요소를 유지하면서 가로 넘침을 차단합니다. */}
+        <div className="app-frame mx-auto flex min-h-dvh w-full min-w-0 max-w-[440px] flex-col overflow-x-clip bg-paper shadow-[0_0_0_1px_var(--color-line)]">
           <RoleSwitcher />
           {children}
         </div>

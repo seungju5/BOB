@@ -18,7 +18,7 @@ export default function HomePage() {
   const { view, now, actions } = useApp();
   if (!view || !now) {
     return (
-      <main className="flex flex-col gap-4 p-6">
+      <main className="flex min-w-0 flex-col gap-4 overflow-x-clip p-6">
         <Skeleton className="h-8 w-32" />
         <Skeleton className="h-20 w-60" />
         <Skeleton className="h-36" />
@@ -47,10 +47,10 @@ export default function HomePage() {
     : null;
 
   return (
-    <main className="flex flex-col px-5 pt-4 pb-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+    <main className="flex min-w-0 flex-col overflow-x-clip px-5 pt-4 pb-6">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <Logo />
-        <Link href="/alerts" aria-label={alerts.length > 0 ? `미확인 알림 ${alerts.length}개 확인하기` : "알림 확인하기"} className="relative flex min-h-12 items-center gap-1.5 rounded-full border border-line px-3 text-[16px] font-bold text-cocoa">
+        <Link href="/alerts" aria-label={alerts.length > 0 ? `미확인 알림 ${alerts.length}개 확인하기` : "알림 확인하기"} className="relative ml-auto flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 text-[16px] font-bold text-cocoa">
           <span aria-hidden="true" className="relative mr-1 inline-flex h-7 w-7 shrink-0 items-center justify-center">
             <IconBell className="h-6 w-6" />
             {alerts.length > 0 && (
@@ -79,7 +79,7 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      <section aria-label="끼니 소식과 가족 연락" className="mt-4 rounded-[1.5rem] border border-line bg-paper px-3 pt-5 pb-4">
+      <section aria-label="끼니 소식과 가족 연락" className="mt-4 min-w-0 rounded-[1.5rem] border border-line bg-paper px-3 pt-5 pb-4">
         <HomeMealWeek view={view} now={now} />
         {!callInAlert && (
           <div className="mt-3">

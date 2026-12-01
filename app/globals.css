@@ -16,9 +16,13 @@
 
 .app-frame:has([data-operator-studio]) { max-width: none; box-shadow: none; }
 
+/* [EN] Clip horizontal overflow without creating a scroll container so position:sticky stays intact. */
+/* [KR] position:sticky 동작을 유지하면서 뷰포트 밖 가로 넘침(overflow-x)을 방지합니다. */
 html {
   background: var(--color-cream);
   color: var(--color-ink);
+  max-width: 100%;
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -26,6 +30,9 @@ body {
   font-family: var(--font-sans);
   letter-spacing: -0.01em;
   word-break: keep-all;
+  overflow-wrap: break-word;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 :focus-visible {

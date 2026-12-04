@@ -17,6 +17,16 @@ function unavailable() {
   };
 }
 
+function backgroundSyncUnavailable() {
+  return {
+    supported: false,
+    enabled: false,
+    intervalMinutes: null,
+    lastSyncedAt: null,
+    reason: 'native-unavailable',
+  };
+}
+
 /** Browser fallback deliberately does not read motion, storage, or network. */
 export class PhoneStepsWeb extends WebPlugin {
   async status() { return unavailable(); }
@@ -25,6 +35,8 @@ export class PhoneStepsWeb extends WebPlugin {
   async disconnect() { return unavailable(); }
   async openSettings() { throw this.unavailable('휴대폰 앱에서 설정을 열 수 있어요.'); }
   async openWebApp() { throw this.unavailable('휴대폰 앱에서 웹앱으로 돌아갈 수 있어요.'); }
+  async backgroundSyncStatus() { return backgroundSyncUnavailable(); }
+  async configureBackgroundSync() { return backgroundSyncUnavailable(); }
   async readRankingToday() { return unavailable(); }
   async rankingStatus() { return {linked: false, confirmed: false, revokePending: false}; }
   async rankingLink() { throw this.unavailable('걸음수 공유는 설치한 휴대폰 앱에서 연결해 주세요.'); }

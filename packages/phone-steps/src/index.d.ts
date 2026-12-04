@@ -24,6 +24,30 @@ export interface PhoneStepsSnapshot {
   reason?: PhoneStepsReason;
 }
 
+export type BackgroundSyncReason =
+  | "native-unavailable"
+  | "health-data-unavailable"
+  | "health-connect-unavailable"
+  | "not-connected"
+  | "disabled-by-user"
+  | "background-refresh-restricted";
+
+export interface BackgroundSyncStatus {
+  supported: boolean;
+  enabled: boolean;
+  /** Periodic refresh interval in minutes (minimum 15) when enabled; null otherwise. */
+  intervalMinutes: number | null;
+  /** ISO-8601 timestamp of the latest completed background refresh, or null if none. */
+  lastSyncedAt: string | null;
+  reason?: BackgroundSyncReason;
+}
+
+export interface BackgroundSyncConfig {
+  enabled: boolean;
+  /** Optional desired interval in minutes (clamped to >= 15 on native platforms). */
+  intervalMinutes?: number;
+}
+
 export interface PhoneStepsPlugin {
   /** Never prompts. Reads today's total if already connected and permitted. */
   status(): Promise<PhoneStepsSnapshot>;
@@ -36,6 +60,10 @@ export interface PhoneStepsPlugin {
   openSettings(): Promise<void>;
   /** System browser only; fixed production URL, no caller URL or account payload. */
   openWebApp(): Promise<void>;
+  /** Returns periodic background step-sync capability and schedule status without prompting. */
+  backgroundSyncStatus?(): Promise<BackgroundSyncStatus>;
+  /** Enables, updates, or cancels OS-scheduled periodic background step sync. */
+  configureBackgroundSync?(input: BackgroundSyncConfig): Promise<BackgroundSyncStatus>;
   /** Lifecycle signal only. It carries no health data and never requests permission. */
   addListener(eventName: 'appResumed', listenerFunc: () => void): Promise<PluginListenerHandle>;
   /** Always-on live step update pushed when OS health/pedometer observes new steps today. */
@@ -70,6 +98,8 @@ export interface WalkingNativePlugin {
   heartsRequest(input: HeartsRequest): Promise<unknown>;
   walkReminderStatus(): Promise<WalkReminderStatus>;
   configureWalkReminders(input: {enabled: boolean; times: string[]; bloodSugarReminder: boolean}): Promise<WalkReminderStatus>;
+  backgroundSyncStatus(): Promise<BackgroundSyncStatus>;
+  configureBackgroundSync(input: BackgroundSyncConfig): Promise<BackgroundSyncStatus>;
   openWalkingWebApp(): Promise<void>;
 }
 export declare const PhoneSteps: PhoneStepsPlugin & WalkingNativePlugin;

@@ -10,11 +10,7 @@ import android.provider.Settings
 import androidx.activity.result.ActivityResult
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
-import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
-import androidx.health.connect.client.records.metadata.DataOrigin
-import androidx.health.connect.client.request.AggregateRequest
-import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -37,11 +33,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-/** Reads Samsung Health records from Health Connect; never records or writes steps. */
+/**
+ * [EN] Reads aggregated step totals across all Health Connect data origins on any supported Android device;
+ *      never records or writes steps.
+ * [KR] 지원되는 모든 안드로이드 기기에서 Health Connect의 모든 데이터 출처 걸음수 합계를 읽기 전용으로 조회하며,
+ *      걸음수를 기록하거나 쓰지 않습니다.
+ */
 @CapacitorPlugin(name = "PhoneSteps", permissions = [Permission(alias = "walkNotifications", strings = [Manifest.permission.POST_NOTIFICATIONS])])
 class PhoneStepsPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val readPermissions = setOf(HealthPermission.getReadPermission(StepsRecord::class))
+    private val readPermissions = HealthConnectStepsQuery.READ_PERMISSIONS
     private val permissionContract = PermissionController.createRequestPermissionResultContract()
     @Volatile private var generation = 0L
     @Volatile private var foreground = true
@@ -58,10 +59,19 @@ class PhoneStepsPlugin : Plugin() {
         preferences = context.getSharedPreferences("warming_up_health_steps", Context.MODE_PRIVATE)
         walking = WalkingClient(context)
         WalkingReminders.schedule(context)
+        BackgroundStepsScheduler.scheduleIfAutoEligible(context)
     }
 
     @PluginMethod fun status(call: PluginCall) = launchCall(call) { read(call, generation) }
     @PluginMethod fun readToday(call: PluginCall) = launchCall(call) { read(call, generation) }
+    /** [EN] Returns WorkManager periodic background step-sync status. [KR] Android 백그라운드 걸음수 동기화 상태를 반환합니다. */
+    @PluginMethod fun backgroundSyncStatus(call: PluginCall) = launchCall(call) { call.resolve(BackgroundStepsScheduler.status(context)) }
+    /** [EN] Enables, updates, or cancels WorkManager periodic background step sync. [KR] Android 백그라운드 걸음수 동기화를 설정합니다. */
+    @PluginMethod fun configureBackgroundSync(call: PluginCall) = launchCall(call) {
+        val enabled = call.getBoolean("enabled") == true
+        val intervalMinutes = call.getInt("intervalMinutes")?.toLong()
+        call.resolve(BackgroundStepsScheduler.configure(context, enabled, intervalMinutes))
+    }
 
     @PluginMethod fun readRankingToday(call: PluginCall) = launchWalking(call) { rankReads.withLock { call.resolve(readRankSnapshot()) } }
     @PluginMethod fun rankingStatus(call: PluginCall) = launchWalking(call) { call.resolve(walking.status()) }
@@ -133,12 +143,12 @@ class PhoneStepsPlugin : Plugin() {
         if (!client.permissionController.getGrantedPermissions().containsAll(readPermissions)) return result("permission-denied", reason = "permission-revoked")
         if (!foreground || generation != revision || !preferences.getBoolean(ENABLED_KEY, false)) throw WalkingFailure("stale_request")
         if (!window.start.isBefore(window.end)) return result("no-data")
-        val value = client.aggregate(AggregateRequest(metrics = setOf(StepsRecord.COUNT_TOTAL), timeRangeFilter = TimeRangeFilter.between(window.start, window.end), dataOriginFilter = setOf(DataOrigin(SAMSUNG_HEALTH_PACKAGE))))
+        val value = client.aggregate(HealthConnectStepsQuery.buildAggregateRequest(window))
         if (generation != revision || !preferences.getBoolean(ENABLED_KEY, false)) throw WalkingFailure("stale_request")
         if (!client.permissionController.getGrantedPermissions().containsAll(readPermissions)) return result("permission-denied", reason = "permission-revoked")
         if (!window.isCurrent(Instant.now(), ZoneId.of("Asia/Seoul"))) return result("no-data")
-        val count = StepWindow.validateCount(value[StepsRecord.COUNT_TOTAL])
-        return result(if (count == null) "no-data" else "ready", count)
+        val outcome = HealthConnectStepsQuery.mapAggregatedCount(value[StepsRecord.COUNT_TOTAL])
+        return result(outcome.status, outcome.count)
     }
 
     private fun launchWalking(call: PluginCall, block: suspend () -> Unit) {
@@ -163,6 +173,7 @@ class PhoneStepsPlugin : Plugin() {
             .remove(EXPLICITLY_DISCONNECTED_KEY)
             .putBoolean(ENABLED_KEY, true)
             .apply()
+        val requestedPermissions = HealthConnectStepsQuery.requestPermissionsFor(client)
         val granted = client.permissionController.getGrantedPermissions()
         if (!current(call, requestGeneration)) return@launchCall
         if (granted.containsAll(readPermissions)) {
@@ -170,11 +181,12 @@ class PhoneStepsPlugin : Plugin() {
                 .putBoolean(HAD_READ_PERMISSION_KEY, true)
                 .putBoolean(PERMISSION_REQUESTED_KEY, true)
                 .apply()
+            BackgroundStepsScheduler.onStepsConnected(context)
             read(call, requestGeneration)
         } else {
             pendingPermission = Pair(call.callbackId, requestGeneration)
             try {
-                startActivityForResult(call, permissionContract.createIntent(context, readPermissions), "healthPermissionsResult")
+                startActivityForResult(call, permissionContract.createIntent(context, requestedPermissions), "healthPermissionsResult")
             } catch (error: Exception) {
                 pendingPermission = null
                 throw error
@@ -199,6 +211,7 @@ class PhoneStepsPlugin : Plugin() {
             if (!current(call, pending.second)) return@launchCall
             if (granted.containsAll(readPermissions)) {
                 preferences.edit().putBoolean(HAD_READ_PERMISSION_KEY, true).putBoolean(PERMISSION_REQUESTED_KEY, true).apply()
+                BackgroundStepsScheduler.onStepsConnected(context)
                 read(call, pending.second)
             } else {
                 preferences.edit().putBoolean(PERMISSION_REQUESTED_KEY, true).apply()
@@ -232,11 +245,7 @@ class PhoneStepsPlugin : Plugin() {
         if (!window.start.isBefore(window.end)) {
             call.resolve(snapshot("no-data", window = window)); return
         }
-        val aggregate = client.aggregate(AggregateRequest(
-            metrics = setOf(StepsRecord.COUNT_TOTAL),
-            timeRangeFilter = TimeRangeFilter.between(window.start, window.end),
-            dataOriginFilter = setOf(DataOrigin(SAMSUNG_HEALTH_PACKAGE))
-        ))
+        val aggregate = client.aggregate(HealthConnectStepsQuery.buildAggregateRequest(window))
         if (!current(call, requestGeneration)) return
         // Recheck after the asynchronous read, since the user can revoke at any time.
         val stillGranted = client.permissionController.getGrantedPermissions().containsAll(readPermissions)
@@ -249,9 +258,9 @@ class PhoneStepsPlugin : Plugin() {
             else call.resolve(snapshot("error", reason = "provider-error"))
             return
         }
-        // Empty results do not distinguish no steps, no Samsung sync, or no current records.
-        val count = StepWindow.validateCount(aggregate[StepsRecord.COUNT_TOTAL])
-        call.resolve(snapshot(if (count == null) "no-data" else "ready", count, window))
+        // Empty results do not distinguish no steps, unsynced health providers, or no current records.
+        val outcome = HealthConnectStepsQuery.mapAggregatedCount(aggregate[StepsRecord.COUNT_TOTAL])
+        call.resolve(snapshot(outcome.status, outcome.count, window))
     }
 
     @PluginMethod fun disconnect(call: PluginCall) = launchCall(call) {
@@ -263,10 +272,11 @@ class PhoneStepsPlugin : Plugin() {
             .clear()
             .putBoolean(EXPLICITLY_DISCONNECTED_KEY, true)
             .apply()
+        BackgroundStepsScheduler.cancel(context, explicitDisable = false)
         // First stop every new read/upload, then revoke the scoped rank device.
         // A failed network revoke remains durably pending and blocks future uploads.
         try { walking.disconnect() } catch (_: Exception) {}
-        // Deliberately do not revokeAllPermissions/deleteRecords or alter Samsung Health.
+        // Deliberately do not revokeAllPermissions/deleteRecords or alter third-party health apps.
         call.resolve(snapshot("not-connected"))
     }
 
@@ -365,15 +375,17 @@ class PhoneStepsPlugin : Plugin() {
             .putBoolean(HAD_READ_PERMISSION_KEY, true)
             .putBoolean(PERMISSION_REQUESTED_KEY, true)
             .apply()
+        BackgroundStepsScheduler.scheduleIfAutoEligible(context)
         return client
     }
 
     /**
      * [EN] Silently verifies an existing Health Connect READ_STEPS grant on app resume,
      *      auto-enables always-on tracking without showing a permission dialog, reads today's
-     *      Samsung Health steps, and emits a `stepsUpdated` event for ready or no-data snapshots.
+     *      deduplicated Health Connect steps across all connected data origins, and emits a
+     *      `stepsUpdated` event for ready or no-data snapshots.
      * [KR] 앱 복귀 시 권한 팝업 없이 Health Connect의 READ_STEPS 권한을 조용히 확인해
-     *      상시 측정 상태를 자동 활성화하고, 오늘의 삼성 헬스 걸음수를 조회해
+     *      상시 측정 상태를 자동 활성화하고, 연결된 모든 출처의 중복 제거된 오늘 Health Connect 걸음수를 조회해
      *      ready 또는 no-data 스냅샷일 때 `stepsUpdated` 이벤트를 발행합니다.
      */
     private suspend fun pushAlwaysOnStepsOnResume(resumeGeneration: Long, retry: Int = 0) {
@@ -388,11 +400,7 @@ class PhoneStepsPlugin : Plugin() {
                 }
                 return
             }
-            val aggregate = client.aggregate(AggregateRequest(
-                metrics = setOf(StepsRecord.COUNT_TOTAL),
-                timeRangeFilter = TimeRangeFilter.between(window.start, window.end),
-                dataOriginFilter = setOf(DataOrigin(SAMSUNG_HEALTH_PACKAGE))
-            ))
+            val aggregate = client.aggregate(HealthConnectStepsQuery.buildAggregateRequest(window))
             if (!isResumePushValid(resumeGeneration) || !preferences.getBoolean(ENABLED_KEY, false)) return
             // Recheck after the asynchronous read, since the user can revoke at any time.
             val stillGranted = client.permissionController.getGrantedPermissions().containsAll(readPermissions)
@@ -402,8 +410,8 @@ class PhoneStepsPlugin : Plugin() {
                 if (retry == 0) pushAlwaysOnStepsOnResume(resumeGeneration, 1)
                 return
             }
-            val count = StepWindow.validateCount(aggregate[StepsRecord.COUNT_TOTAL])
-            val payload = snapshot(if (count == null) "no-data" else "ready", count, window)
+            val outcome = HealthConnectStepsQuery.mapAggregatedCount(aggregate[StepsRecord.COUNT_TOTAL])
+            val payload = snapshot(outcome.status, outcome.count, window)
             if (isResumePushValid(resumeGeneration) && preferences.getBoolean(ENABLED_KEY, false)) {
                 notifyListeners("stepsUpdated", payload)
             }
@@ -481,7 +489,7 @@ class PhoneStepsPlugin : Plugin() {
             put("localDate", period.date.toString())
             put("timeZone", period.zone.id)
             put("updatedAt", if (window == null) JSONObject.NULL else now.toString())
-            put("source", "android-health-connect")
+            put("source", HealthConnectStepsQuery.SOURCE_ID)
             put("partialDay", false)
             put("trackingSince", JSONObject.NULL)
             reason?.let { put("reason", it) }
@@ -497,7 +505,6 @@ class PhoneStepsPlugin : Plugin() {
     }
 
     companion object {
-        private const val SAMSUNG_HEALTH_PACKAGE = "com.sec.android.app.shealth"
         private const val WEB_APP_URL = "https://warming-up-bapmunna.web.app/"
         private const val ENABLED_KEY = "enabled"
         private const val HAD_READ_PERMISSION_KEY = "hadReadPermission"

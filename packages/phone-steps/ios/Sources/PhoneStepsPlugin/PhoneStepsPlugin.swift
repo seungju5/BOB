@@ -24,7 +24,9 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "rankingDisconnect", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "heartsRequest", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "walkReminderStatus", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "configureWalkReminders", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "configureWalkReminders", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "backgroundSyncStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "configureBackgroundSync", returnType: CAPPluginReturnPromise)
     ]
 
     private lazy var store = HKHealthStore()
@@ -40,6 +42,7 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
     private var queries: [UUID: (HKQuery, CAPPluginCall)] = [:]
     private var healthObserverQuery: HKObserverQuery?
     private var resumeObserver: NSObjectProtocol?
+    private var backgroundObserver: NSObjectProtocol?
     @MainActor private lazy var walking = WalkingNative(healthEnabled:{ [weak self] in
         guard let self else { return false }; return self.defaults.bool(forKey:self.enabledKey) && self.defaults.bool(forKey:self.requestedKey)
     },healthRevision:{ [weak self] in self?.generation ?? 0 })
@@ -79,24 +82,52 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         guard opened else { throw WalkingNativeError(code:"browser_unavailable") }; return [:]
     } }
 
+    /** [EN] Returns iOS BGAppRefreshTask periodic step-sync status. [KR] iOS 백그라운드 걸음수 동기화 상태를 반환합니다. */
+    @objc public func backgroundSyncStatus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.trusted(call) else { return }
+            call.resolve(BackgroundStepSync.shared.status())
+        }
+    }
+
+    /** [EN] Enables, updates, or cancels iOS BGAppRefreshTask periodic step sync. [KR] iOS 백그라운드 걸음수 동기화를 설정합니다. */
+    @objc public func configureBackgroundSync(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.trusted(call) else { return }
+            let enabled = call.getBool("enabled") == true
+            let interval = call.getInt("intervalMinutes")
+            call.resolve(BackgroundStepSync.shared.configure(enabled: enabled, intervalMinutes: interval))
+        }
+    }
+
     public override func load() {
         usePedometerFallback = defaults.bool(forKey: pedometerFallbackKey)
         autoEnableAlwaysOnIfAuthorized()
         startAlwaysOnMonitoringIfActive()
+        pushPedometerTodaySnapshotIfActive()
+        BackgroundStepSync.shared.enableAndScheduleIfConsented()
         resumeObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
             self.autoEnableAlwaysOnIfAuthorized()
             self.startAlwaysOnMonitoringIfActive()
+            self.pushPedometerTodaySnapshotIfActive()
+            BackgroundStepSync.shared.enableAndScheduleIfConsented()
             // Lifecycle only: no automatic permission prompt.
             self.notifyListeners("appResumed", data: [:])
+        }
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { _ in
+            BackgroundStepSync.shared.scheduleNextRefreshIfConsented()
         }
     }
 
     deinit {
         stopAlwaysOnMonitoring()
         if let resumeObserver { NotificationCenter.default.removeObserver(resumeObserver) }
+        if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
     }
 
     @objc public func status(_ call: CAPPluginCall) {
@@ -150,6 +181,7 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
                     // This is a completed authorization flow, NOT proof of read permission.
                     self.defaults.set(true, forKey: self.requestedKey)
                     self.startAlwaysOnMonitoringIfActive()
+                    BackgroundStepSync.shared.enableAndScheduleIfConsented(resetExplicitDisable: true)
                     self.read(call, generation: requestGeneration)
                 }
             }
@@ -246,6 +278,7 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
             self.generation &+= 1
             self.usePedometerFallback = false
             self.stopAlwaysOnMonitoring()
+            BackgroundStepSync.shared.cancelPendingTasks(explicitDisable: false)
             self.defaults.set(true, forKey: self.explicitlyDisconnectedKey)
             self.defaults.removeObject(forKey: self.enabledKey)
             self.defaults.removeObject(forKey: self.requestedKey)
@@ -324,6 +357,7 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         defaults.set(true, forKey: pedometerFallbackKey)
         defaults.set(true, forKey: requestedKey)
         startAlwaysOnMonitoringIfActive()
+        BackgroundStepSync.shared.enableAndScheduleIfConsented(resetExplicitDisable: true)
         readWithPedometer(call, generation: requestGeneration)
     }
 
@@ -439,12 +473,23 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /**
      * [EN] Auto-enables always-on reading without a manual button click when CoreMotion
-     *      is already OS-authorized and the user has not explicitly disconnected.
-     * [KR] 사용자가 명시적으로 연결을 끄지 않았고 OS 동작 권한이 이미 허용된 경우
-     *      별도 시작 버튼 없이 상시 측정 상태를 자동으로 활성화합니다.
+     *      is already OS-authorized or a prior HealthKit/CoreMotion authorization exists
+     *      and the user has not explicitly disconnected.
+     * [KR] 사용자가 명시적으로 연결을 끄지 않았고 OS 동작 권한이 이미 허용되었거나
+     *      기존 HealthKit/CoreMotion 권한 요청 이력이 있으면 별도 시작 버튼 없이
+     *      상시 측정 상태를 자동으로 유지·복원합니다.
      */
     private func autoEnableAlwaysOnIfAuthorized() {
         guard !defaults.bool(forKey: explicitlyDisconnectedKey) else { return }
+        if defaults.bool(forKey: requestedKey) {
+            if !defaults.bool(forKey: enabledKey) {
+                defaults.set(true, forKey: enabledKey)
+            }
+            if !HKHealthStore.isHealthDataAvailable() || defaults.bool(forKey: pedometerFallbackKey) {
+                usePedometerFallback = true
+            }
+            return
+        }
         if !defaults.bool(forKey: enabledKey), PedometerFallback.isAvailable, PedometerFallback.isAuthorized {
             defaults.set(true, forKey: enabledKey)
             defaults.set(true, forKey: requestedKey)
@@ -533,6 +578,43 @@ public final class PhoneStepsPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         store.execute(query)
+    }
+
+    /**
+     * [EN] Queries today's fresh CoreMotion hardware steps and emits `stepsUpdated`
+     *      immediately on launch/resume without fabricating 0 on missing or denied data.
+     * [KR] 실행·복귀 시 오늘의 CoreMotion 하드웨어 걸음수를 즉시 조회해
+     *      `stepsUpdated` 이벤트를 발행합니다(무기록·거부 시 0걸음 임의 생성 금지).
+     */
+    private func pushPedometerTodaySnapshotIfActive() {
+        guard !defaults.bool(forKey: explicitlyDisconnectedKey),
+              defaults.bool(forKey: enabledKey),
+              defaults.bool(forKey: requestedKey),
+              usePedometerFallback || !HKHealthStore.isHealthDataAvailable(),
+              PedometerFallback.isAvailable else { return }
+        let end = Date()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        let start = calendar.startOfDay(for: end)
+        let zone = calendar.timeZone.identifier
+        let day = dateString(end, timeZone: calendar.timeZone)
+        pedometerFallback.readTodaySteps(from: start, to: end) { [weak self] outcome in
+            guard let self,
+                  !self.defaults.bool(forKey: self.explicitlyDisconnectedKey),
+                  self.defaults.bool(forKey: self.enabledKey) else { return }
+            guard zone == TimeZone.current.identifier,
+                  day == self.dateString(Date(), timeZone: TimeZone.current) else { return }
+            switch outcome {
+            case .ready(let count):
+                self.notifyListeners("stepsUpdated", data: self.snapshot("ready", count: count, queried: true, day: day, zone: zone))
+            case .denied:
+                self.notifyListeners("stepsUpdated", data: self.snapshot("permission-denied", day: day, zone: zone))
+            case .noData:
+                self.notifyListeners("stepsUpdated", data: self.snapshot("no-data", queried: true, day: day, zone: zone))
+            case .restricted, .unavailable, .error:
+                break
+            }
+        }
     }
 
     private func stopHealthObserver() {

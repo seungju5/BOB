@@ -12,6 +12,14 @@
     <string>건강 앱의 오늘 걸음수를 읽어 본인 화면에 보여드려요. 가족 연결과 이 휴대폰의 공유에 동의하면, 한국 시간 오늘 총걸음수를 연결된 가족 계정에 보내요. 공개 순위는 따로 선택한 경우에만 별명과 합계를 다른 참여자에게 보여드려요. 건강 조회만으로 공유되지는 않아요.</string>
     <key>NSMotionUsageDescription</key>
     <string>기기의 동작 및 피트니스 센서에서 오늘 걸음수를 읽어 본인 화면에 보여드려요. 걸음수 확인 외 다른 용도로는 사용하지 않아요.</string>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>com.bapmunna.app.steps-refresh</string>
+    </array>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>fetch</string>
+    </array>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>

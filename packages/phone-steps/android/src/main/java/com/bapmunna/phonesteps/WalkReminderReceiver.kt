@@ -19,11 +19,30 @@ import java.time.Instant
 import java.time.ZoneId
 import org.json.JSONArray
 
-/** Only displays previously opted-in reminders; never reads health or the network. */
+/**
+ * [EN] Delivers previously opted-in walk reminders and restores both reminder alarms and
+ *      eligible periodic background step-sync work after reboot, time/timezone changes, or app updates.
+ * [KR] 사전 동의한 산책 알림을 전달하고, 재부팅·시간/시간대 변경·앱 업데이트 후
+ *      산책 알림과 조건을 충족한 백그라운드 걸음수 동기화 작업을 자동 복구합니다.
+ */
 class WalkReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == WalkingReminders.ACTION) WalkingReminders.deliver(context, intent.getIntExtra("slot", -1))
-        else if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)) WalkingReminders.schedule(context)
+        if (intent.action == WalkingReminders.ACTION) {
+            WalkingReminders.deliver(context, intent.getIntExtra("slot", -1))
+        } else if (intent.action in setOf(
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_MY_PACKAGE_REPLACED
+            )
+        ) {
+            WalkingReminders.schedule(context)
+            try {
+                BackgroundStepsScheduler.scheduleIfAutoEligible(context)
+            } catch (_: Exception) {
+                // Never crash broadcast delivery if WorkManager or Health Connect is temporarily unavailable.
+            }
+        }
     }
 }
 

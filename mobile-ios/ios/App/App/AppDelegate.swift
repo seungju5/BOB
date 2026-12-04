@@ -1,13 +1,20 @@
 import UIKit
 import Capacitor
+import BackgroundTasks
+#if canImport(PhoneStepsPlugin)
+import PhoneStepsPlugin
+#endif
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
+    private static let stepsRefreshTaskIdentifier = "com.bapmunna.app.steps-refresh"
+
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Register BGAppRefreshTask before launch finishes per Apple BGTaskScheduler requirement.
+        registerBackgroundStepRefresh()
         return true
     }
 
@@ -17,8 +24,45 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
+        scheduleBackgroundStepRefreshIfConsented()
+    }
+
+    /**
+     * [EN] Registers the periodic BGAppRefreshTask handler with BGTaskScheduler at launch.
+     * [KR] 앱 시작 시 BGTaskScheduler에 주기적 백그라운드 걸음수 갱신 핸들러를 등록합니다.
+     */
+    private func registerBackgroundStepRefresh() {
+        if #available(iOS 13.0, *) {
+            BGTaskScheduler.shared.register(
+                forTaskWithIdentifier: Self.stepsRefreshTaskIdentifier,
+                using: nil
+            ) { task in
+                guard let refreshTask = task as? BGAppRefreshTask else {
+                    task.setTaskCompleted(success: false)
+                    return
+                }
+                #if canImport(PhoneStepsPlugin)
+                BackgroundStepSync.shared.handleAppRefresh(refreshTask)
+                #else
+                refreshTask.expirationHandler = {
+                    refreshTask.setTaskCompleted(success: false)
+                }
+                refreshTask.setTaskCompleted(success: false)
+                #endif
+            }
+        }
+    }
+
+    /**
+     * [EN] Schedules the next background step refresh only when step consent is active.
+     * [KR] 사용자의 걸음수 연결 동의가 활성화된 경우에만 다음 백그라운드 갱신을 예약합니다.
+     */
+    private func scheduleBackgroundStepRefreshIfConsented() {
+        if #available(iOS 13.0, *) {
+            #if canImport(PhoneStepsPlugin)
+            BackgroundStepSync.shared.scheduleNextRefreshIfConsented()
+            #endif
+        }
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
